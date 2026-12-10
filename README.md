@@ -51,27 +51,6 @@ The project is actively evolving. The features below describe what is present in
 
 </div>
 
-## ✦ A few interface details
-
-These are real captures from the current repository, showing the LUMA navigation dock in two selected states.
-
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="uploads/1796788060878_pcqrrfzzo.jpg" alt="LUMA navigation dock with Photos and Albums tabs, Photos selected" width="100%" />
-      <br/><strong>Photos selected</strong>
-      <br/><sub>Navigation dock</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="uploads/1796788060895_8k1drxrw7.jpg" alt="LUMA navigation dock with Albums selected" width="100%" />
-      <br/><strong>Albums selected</strong>
-      <br/><sub>Navigation dock state</sub>
-    </td>
-  </tr>
-</table>
-
-> More full-screen app screenshots will be added as the interface and first-launch setup experience mature.
-
 ## ✦ What LUMA can do
 
 <table>
