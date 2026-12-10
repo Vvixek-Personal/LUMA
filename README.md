@@ -53,7 +53,7 @@ The project is actively evolving. The features below describe what is present in
 
 ## ✦ A few interface details
 
-These are real captures from the current repository, showing parts of LUMA's navigation and media actions.
+These are real captures from the current repository, showing the LUMA navigation dock in two selected states.
 
 <table>
   <tr>
@@ -66,13 +66,6 @@ These are real captures from the current repository, showing parts of LUMA's nav
       <img src="uploads/1796788060895_8k1drxrw7.jpg" alt="LUMA navigation dock with Albums selected" width="100%" />
       <br/><strong>Albums selected</strong>
       <br/><sub>Navigation dock state</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2">
-      <img src="uploads/1796791261751_wy41yx3vd.jpg" alt="LUMA dark context menu with Pin, Share, Rename, Conversation outline, Add to project, Add to home and Delete actions" width="260" />
-      <br/><strong>Media actions</strong>
-      <br/><sub>Context menu detail</sub>
     </td>
   </tr>
 </table>
