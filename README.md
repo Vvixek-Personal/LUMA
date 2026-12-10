@@ -232,19 +232,36 @@ When reporting a problem, include your Android version, device model, steps to r
 
 This repository currently does **not** contain a `LICENSE` file. Until a license is added, the code remains under the default copyright rules; public visibility does not grant permission to reuse, modify or redistribute it.
 
-## ✦ Creator
+---
+
+## ✦ Connect with me
 
 <div align="center">
 
-**Vivek Singh**  
-**Glow Labs**
+<a href="https://github.com/Vvixek-Personal">
+  <img src="https://avatars.githubusercontent.com/u/291766505?v=4" alt="Vivek Singh — GitHub profile avatar" width="112" />
+</a>
 
-Building thoughtful Android experiences, one detail at a time.
+### Vivek Singh
 
-[GitHub Profile](https://github.com/Vvixek-Personal) · [LUMA Repository](https://github.com/Vvixek-Personal/LUMA)
+**Glow Labs** · Independent software projects and product experiments
+
+<a href="https://github.com/Vvixek-Personal">
+  <img src="https://img.shields.io/badge/GITHUB-@Vvixek-Personal-181717?style=for-the-badge&logo=github&logoColor=white" alt="Visit Vivek Singh on GitHub" />
+</a>
+&nbsp;
+<a href="https://github.com/Vvixek-Personal?tab=repositories">
+  <img src="https://img.shields.io/badge/ALL%20PROJECTS-EXPLORE-4C6EF5?style=for-the-badge&logo=github&logoColor=white" alt="Explore all public repositories" />
+</a>
+
+<br/><br/>
+
+[GitHub Profile](https://github.com/Vvixek-Personal) · [All Repositories](https://github.com/Vvixek-Personal?tab=repositories) · [LUMA Source Code](https://github.com/Vvixek-Personal/LUMA)
 
 <br/>
 
-<sub>© 2026 Vivek Singh · Glow Labs</sub>
+<sub>Built and maintained by **Vivek Singh · Glow Labs**</sub>
 
 </div>
+
+© 2026 Vivek Singh · Glow Labs.
