@@ -1,62 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Luma</string>
-
-    <!-- Navigation -->
-    <string name="nav_photos">Photos</string>
-    <string name="nav_albums">Albums</string>
-
-    <!-- Top Bars & Headers -->
-    <string name="photos_title">Photos</string>
-    <string name="albums_title">Albums</string>
-    <string name="photo_count_singular">%1$d photo</string>
-    <string name="photo_count_plural">%1$d photos</string>
-    <string name="album_count_summary">%1$d albums</string>
-    <string name="unknown_album">Other</string>
-
-    <!-- Date Section Labels -->
-    <string name="date_today">Today</string>
-    <string name="date_yesterday">Yesterday</string>
-
-    <!-- Partial Access Banner (Android 14+) -->
-    <string name="limited_access_label">Showing selected photos</string>
-    <string name="limited_access_action">Manage</string>
-
-    <!-- Loading, Empty, Permission, Error States -->
-    <string name="loading_library">Loading your library…</string>
-    <string name="empty_photos_title">Your library is quiet</string>
-    <string name="empty_photos_body">Photos you take or save on this device will appear here, organized by date.</string>
-    <string name="empty_albums_title">No albums yet</string>
-    <string name="empty_albums_body">Albums will appear automatically once photos are stored in folders on your device.</string>
-    <string name="empty_album_detail_title">This album is empty</string>
-    <string name="empty_album_detail_body">There are currently no photos in this folder.</string>
-    <string name="refresh_action">Refresh</string>
-
-    <string name="permission_title">Access your photos</string>
-    <string name="permission_body">Luma displays the photos stored on your device in a calm, chronological library. Photos stay strictly on your device.</string>
-    <string name="permission_denied_title">Photo access is off</string>
-    <string name="permission_denied_body">Luma needs permission to read photos on your device. Tap Allow Access below, or open App Settings → Permissions → Photos and videos to turn it on.</string>
-    <string name="permission_grant_action">Allow Access</string>
-    <string name="permission_open_settings">Open Settings</string>
-    <string name="permission_how_to_title">How to grant access</string>
-    <string name="permission_how_to_steps">1. Tap Open Settings below.\n2. Select Permissions → Photos and videos.\n3. Choose Allow all or Allow limited access.</string>
-
-    <string name="error_title">Couldn\'t load photos</string>
-    <string name="error_generic">Something went wrong while reading your media library.</string>
-    <string name="retry_action">Try Again</string>
-
-    <!-- Photo Viewer & Sharing -->
-    <string name="cd_back">Navigate back</string>
-    <string name="cd_share">Share photo</string>
-    <string name="cd_info">Photo details</string>
-    <string name="share_chooser_title">Share photo</string>
-    <string name="share_unavailable">Unable to open share sheet on this device.</string>
-    <string name="photo_index_format">%1$d of %2$d</string>
-    <string name="photo_details_title">Details</string>
-    <string name="photo_detail_date">Taken</string>
-    <string name="photo_detail_resolution">Resolution</string>
-    <string name="photo_detail_size">Size</string>
-    <string name="photo_detail_album">Album</string>
-    <string name="photo_detail_close">Done</string>
-    <string name="cd_photo_thumbnail">Photo from %1$s</string>
-    <string name="cd_album_cover">Cover photo for %1$s album</string>
+    <string name="photos">Photos</string>
+    <string name="albums">Albums</string>
+    <string name="share">Share</string>
+    <string name="share_photo">Share photo</string>
+    <string name="back">Back</string>
+    <string name="photo_count">%d photos</string>
+    <string name="photo_count_one">1 photo</string>
 </resources>
