@@ -40,8 +40,12 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Size
 import coil3.video.VideoFrameDecoder
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import com.agon.app.data.Photo
 import com.agon.app.data.formatDuration
+import com.agon.app.ui.motion.MotionTokens
 
 fun mediaImageRequest(
     context: Context,
@@ -77,6 +81,17 @@ fun PhotoThumbnail(
 ) {
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val tileScale by animateFloatAsState(
+        targetValue = when {
+            selected -> 0.90f
+            pressed && !MotionTokens.isStandardMotion -> 0.95f
+            else -> 1f
+        },
+        animationSpec = MotionTokens.bouncySpring(),
+        label = "thumb-scale",
+    )
     val ratio = if (keepAspectRatio && photo.width > 0 && photo.height > 0) {
         (photo.width.toFloat() / photo.height.toFloat()).coerceIn(0.62f, 1.75f)
     } else {
@@ -86,9 +101,15 @@ fun PhotoThumbnail(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(ratio)
+            .graphicsLayer {
+                scaleX = tileScale
+                scaleY = tileScale
+            }
             .clip(RoundedCornerShape(cornerRadius))
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
                 role = Role.Button,
                 onClick = onClick,
                 onLongClick = {
@@ -114,21 +135,16 @@ fun PhotoThumbnail(
                     photo.name.ifBlank { "Photo" }
                 },
             contentScale = if (keepAspectRatio) ContentScale.Fit else ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val s = if (selected) 0.96f else 1f
-                    scaleX = s
-                    scaleY = s
-                },
+            modifier = Modifier.fillMaxSize(),
         )
         if (photo.isVideo) {
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(28.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.62f)),
+                    .background(Color.Black.copy(alpha = 0.52f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.35f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -145,9 +161,10 @@ fun PhotoThumbnail(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(5.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .border(0.5.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
         if (showDate && photo.dateTaken > 0L) {
@@ -159,9 +176,10 @@ fun PhotoThumbnail(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(5.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .border(0.5.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
         if (favorited && !selectionMode) {

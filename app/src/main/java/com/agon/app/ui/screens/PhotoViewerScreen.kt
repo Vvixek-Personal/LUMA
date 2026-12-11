@@ -58,8 +58,8 @@ import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.outlined.Slideshow
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VisibilityOff
-import kotlinx.coroutines.delay
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -91,14 +91,24 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImagePainter
 import com.agon.app.data.Photo
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.platform.testTag
 import com.agon.app.ui.components.GlassIconButton
+import com.agon.app.ui.components.LiquidGlassPill
+import com.agon.app.ui.components.LiquidGlassSurface
 import com.agon.app.ui.components.MediaDetailsSheet
 import com.agon.app.ui.components.VideoEditorControls
 import com.agon.app.ui.components.createGalleryPlayer
 import com.agon.app.ui.components.ZoomableImage
 import com.agon.app.ui.components.rememberLumaHaptics
+import com.agon.app.ui.motion.MotionTokens
 import com.agon.app.ui.motion.lumaBouncy
 import com.agon.app.ui.motion.lumaSpring
+import com.agon.app.ui.theme.ShapeFull
 import com.agon.app.viewmodel.GalleryViewModel
 import com.agon.app.viewmodel.ViewerSession
 import kotlin.math.abs
@@ -390,6 +400,11 @@ fun PhotoViewerScreen(
                     onClick = onBack,
                 )
                 Spacer(Modifier.weight(1f))
+                val heartScale by animateFloatAsState(
+                    targetValue = if (isFavorite) 1.14f else 1.0f,
+                    animationSpec = MotionTokens.bouncySpring(),
+                    label = "viewer-favorite-pop",
+                )
                 GlassIconButton(
                     icon = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                     contentDescription = "Favorite",
@@ -401,6 +416,12 @@ fun PhotoViewerScreen(
                     },
                     tint = if (isFavorite) Color(0xFFE25D5D) else Color.White,
                     accent = isFavorite,
+                    modifier = Modifier
+                        .graphicsLayer {
+                            scaleX = heartScale
+                            scaleY = heartScale
+                        }
+                        .testTag("viewer_favorite_button"),
                 )
                 Spacer(Modifier.width(8.dp))
                 Box {
@@ -538,7 +559,83 @@ fun PhotoViewerScreen(
                 )
             }
         }
-        if (showViewerName && showChrome && currentPhoto != null && !dragging) {
+        AnimatedVisibility(
+            visible = showChrome && !dragging && !dismissing && dragFraction < 0.02f &&
+                currentPhoto != null && !currentPhoto.isVideo,
+            enter = fadeIn(MotionTokens.fastEffectsSpec()) + slideInVertically(MotionTokens.gentleSpring()) { it / 2 },
+            exit = fadeOut(MotionTokens.fastEffectsSpec()) + slideOutVertically(MotionTokens.snappySpring()) { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp, start = 20.dp, end = 20.dp),
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (showViewerName && currentPhoto != null) {
+                    Text(
+                        text = currentPhoto.name,
+                        color = Color.White.copy(alpha = 0.88f),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                    )
+                }
+                LiquidGlassSurface(
+                    shape = ShapeFull,
+                    tint = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shadowElevation = 14.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LiquidGlassPill(
+                            onClick = { showDetails = true },
+                            modifier = Modifier.testTag("viewer_details_pill"),
+                        ) {
+                            Icon(
+                                Icons.Outlined.Info,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text("Details", style = MaterialTheme.typography.labelMedium)
+                        }
+                        LiquidGlassPill(
+                            onClick = { currentPhoto?.let { viewModel.openEditor(it) } },
+                            modifier = Modifier.testTag("viewer_edit_pill"),
+                        ) {
+                            Icon(
+                                Icons.Outlined.Tune,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text("Edit", style = MaterialTheme.typography.labelMedium)
+                        }
+                        LiquidGlassPill(
+                            onClick = {
+                                slideshow = !slideshow
+                                haptics.tick()
+                            },
+                            selected = slideshow,
+                            modifier = Modifier.testTag("viewer_slideshow_pill"),
+                        ) {
+                            Icon(
+                                Icons.Outlined.Slideshow,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                if (slideshow) "Stop" else "Play",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (showViewerName && showChrome && currentPhoto?.isVideo == true && !dragging) {
             Text(
                 text = currentPhoto.name,
                 color = Color.White.copy(alpha = 0.86f),

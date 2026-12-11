@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,7 +48,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class EditFilter { None, Mono, Warm, Cool }
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.automirrored.filled.RotateRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import com.agon.app.ui.components.ExpressiveButton
+import com.agon.app.ui.components.LiquidGlassPill
+import com.agon.app.ui.components.LiquidGlassSurface
+import com.agon.app.ui.theme.ShapeExtraLarge
+import com.agon.app.ui.theme.ShapeFull
+
+private enum class EditFilter(val label: String) {
+    None("Original"),
+    Mono("Mono"),
+    Warm("Warm"),
+    Cool("Cool"),
+}
 
 @Composable
 fun PhotoEditorScreen(
@@ -61,6 +80,11 @@ fun PhotoEditorScreen(
     val scope = rememberCoroutineScope()
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var rotation by remember { mutableFloatStateOf(0f) }
+    val animatedRotation by animateFloatAsState(
+        targetValue = rotation,
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        label = "editor-rotation",
+    )
     var filter by remember { mutableStateOf(EditFilter.None) }
     var saving by remember { mutableStateOf(false) }
 
@@ -102,7 +126,7 @@ fun PhotoEditorScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(MaterialTheme.colorScheme.background),
     ) {
         bitmap?.let { bmp ->
             Image(
@@ -112,8 +136,8 @@ fun PhotoEditorScreen(
                 colorFilter = colorFilter,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = 88.dp)
-                    .graphicsLayer { rotationZ = rotation },
+                    .padding(bottom = 104.dp)
+                    .graphicsLayer { rotationZ = animatedRotation },
             )
         }
         Row(
@@ -129,10 +153,10 @@ fun PhotoEditorScreen(
                 contentDescription = "Close",
                 onClick = onClose,
             )
-            TextButton(
+            ExpressiveButton(
                 onClick = {
-                    val src = bitmap ?: return@TextButton
-                    if (saving) return@TextButton
+                    val src = bitmap ?: return@ExpressiveButton
+                    if (saving) return@ExpressiveButton
                     saving = true
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) {
@@ -147,26 +171,52 @@ fun PhotoEditorScreen(
                     }
                 },
                 enabled = !saving && bitmap != null,
+                shape = ShapeFull,
             ) {
-                Text(if (saving) "Saving…" else "Save", color = Color.White)
+                Text(if (saving) "Saving…" else "Save")
             }
         }
-        Column(
+        LiquidGlassSurface(
+            shape = ShapeExtraLarge,
+            shadowElevation = 14.dp,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.55f))
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { rotation = (rotation + 90f) % 360f }) {
-                    Text("Rotate", color = Color.White)
+            Row(
+                modifier = Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LiquidGlassPill(
+                    onClick = { rotation = (rotation + 90f) % 360f },
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.RotateRight,
+                        contentDescription = "Rotate",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text("Rotate", color = MaterialTheme.colorScheme.onSurface)
                 }
-                TextButton(onClick = { filter = EditFilter.None }) { Text("Original", color = Color.White) }
-                TextButton(onClick = { filter = EditFilter.Mono }) { Text("Mono", color = Color.White) }
-                TextButton(onClick = { filter = EditFilter.Warm }) { Text("Warm", color = Color.White) }
-                TextButton(onClick = { filter = EditFilter.Cool }) { Text("Cool", color = Color.White) }
+                EditFilter.entries.forEach { option ->
+                    val selected = filter == option
+                    LiquidGlassPill(
+                        selected = selected,
+                        onClick = { filter = option },
+                    ) {
+                        Text(
+                            text = option.label,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        )
+                    }
+                }
             }
         }
     }

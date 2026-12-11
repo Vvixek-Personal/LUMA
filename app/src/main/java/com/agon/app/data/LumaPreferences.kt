@@ -163,6 +163,18 @@ class LumaPreferences(private val context: Context) {
         }.getOrDefault(emptyList())
     }
 
+    val colorPreset: Flow<String> = context.lumaStore.data.map { prefs ->
+        prefs[COLOR_PRESET] ?: "default_blue"
+    }
+
+    val amoledBlack: Flow<Boolean> = context.lumaStore.data.map { prefs ->
+        prefs[AMOLED_BLACK] ?: true
+    }
+
+    val standardMotion: Flow<Boolean> = context.lumaStore.data.map { prefs ->
+        prefs[STANDARD_MOTION] ?: false
+    }
+
     suspend fun toggleFavorite(key: String) {
         context.lumaStore.edit { prefs ->
             val current = prefs[FAVORITES] ?: emptySet()
@@ -327,6 +339,18 @@ class LumaPreferences(private val context: Context) {
         }
     }
 
+    suspend fun setColorPreset(presetId: String) {
+        context.lumaStore.edit { prefs -> prefs[COLOR_PRESET] = presetId }
+    }
+
+    suspend fun setAmoledBlack(enabled: Boolean) {
+        context.lumaStore.edit { prefs -> prefs[AMOLED_BLACK] = enabled }
+    }
+
+    suspend fun setStandardMotion(enabled: Boolean) {
+        context.lumaStore.edit { prefs -> prefs[STANDARD_MOTION] = enabled }
+    }
+
     private companion object {
         val FAVORITES = stringSetPreferencesKey("favorites")
         val SORT = intPreferencesKey("sort")
@@ -351,6 +375,9 @@ class LumaPreferences(private val context: Context) {
         val MUTE_DEFAULT = booleanPreferencesKey("mute_default")
         val LOOP_VIDEOS = booleanPreferencesKey("loop_videos")
         val VIDEO_POS = stringPreferencesKey("video_positions")
+        val COLOR_PRESET = stringPreferencesKey("color_preset")
+        val AMOLED_BLACK = booleanPreferencesKey("amoled_black")
+        val STANDARD_MOTION = booleanPreferencesKey("standard_motion")
     }
 }
 

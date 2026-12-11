@@ -162,6 +162,15 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private val _selectedKeys = MutableStateFlow<Set<String>>(emptySet())
     val selectedKeys: StateFlow<Set<String>> = _selectedKeys.asStateFlow()
 
+    private val _colorPreset = MutableStateFlow("default_blue")
+    val colorPreset: StateFlow<String> = _colorPreset.asStateFlow()
+
+    private val _amoledBlack = MutableStateFlow(true)
+    val amoledBlack: StateFlow<Boolean> = _amoledBlack.asStateFlow()
+
+    private val _standardMotion = MutableStateFlow(false)
+    val standardMotion: StateFlow<Boolean> = _standardMotion.asStateFlow()
+
     private var observeJob: Job? = null
 
     init {
@@ -205,6 +214,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { prefs.muteByDefault.collect { _muteByDefault.value = it } }
         viewModelScope.launch { prefs.loopVideos.collect { _loopVideos.value = it } }
         viewModelScope.launch { prefs.videoPositions.collect { _videoPositions.value = it } }
+        viewModelScope.launch { prefs.colorPreset.collect { _colorPreset.value = it } }
+        viewModelScope.launch { prefs.amoledBlack.collect { _amoledBlack.value = it } }
+        viewModelScope.launch { prefs.standardMotion.collect { _standardMotion.value = it } }
     }
 
     fun setFilter(filter: MediaFilter) {
@@ -343,6 +355,18 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { prefs.setThemeMode(mode) }
+    }
+
+    fun setColorPreset(presetId: String) {
+        viewModelScope.launch { prefs.setColorPreset(presetId) }
+    }
+
+    fun setAmoledBlack(enabled: Boolean) {
+        viewModelScope.launch { prefs.setAmoledBlack(enabled) }
+    }
+
+    fun setStandardMotion(enabled: Boolean) {
+        viewModelScope.launch { prefs.setStandardMotion(enabled) }
     }
 
     fun setHapticsEnabled(enabled: Boolean) {

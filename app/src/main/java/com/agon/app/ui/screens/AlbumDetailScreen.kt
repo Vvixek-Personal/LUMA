@@ -179,96 +179,102 @@ fun AlbumDetailScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Column {
-                    Text(
-                        text = title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    Text(
-                        text = countLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                    )
-                }
-            },
-            actions = {
-                var more by remember { mutableStateOf(false) }
-                Box {
-                    IconButton(onClick = { more = true }) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = "More")
-                    }
-                    DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
-                        DropdownMenuItem(
-                            text = { Text(if (albumId in pinnedAlbums) "Unpin" else "Pin") },
-                            onClick = {
-                                more = false
-                                viewModel.togglePinnedAlbum(albumId)
-                            },
+        com.agon.app.ui.components.LiquidGlassSurface(
+            shape = com.agon.app.ui.theme.ShapeExtraLarge,
+            shadowElevation = 6.dp,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleLarge,
                         )
-                        DropdownMenuItem(
-                            text = { Text("Share") },
-                            onClick = {
-                                more = false
-                                val items = albumPhotos
-                                if (items.isEmpty()) return@DropdownMenuItem
-                                val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                                    type = "*/*"
-                                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(items.map { it.uri }))
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                try {
-                                    context.startActivity(Intent.createChooser(intent, "Share album"))
-                                } catch (_: Exception) {
-                                    Toast.makeText(context, "Couldn’t share album", Toast.LENGTH_SHORT).show()
-                                }
-                            },
+                        Text(
+                            text = countLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (album?.isUser == true && selectionMode) {
-                            DropdownMenuItem(
-                                text = { Text("Remove from album") },
-                                onClick = {
-                                    more = false
-                                    viewModel.removeSelectionFromAlbum(albumId)
-                                },
-                            )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                        )
+                    }
+                },
+                actions = {
+                    var more by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { more = true }) {
+                            Icon(Icons.Outlined.MoreVert, contentDescription = "More")
                         }
-                        if (album?.isUser == true) {
+                        DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                             DropdownMenuItem(
-                                text = { Text("Rename") },
+                                text = { Text(if (albumId in pinnedAlbums) "Unpin" else "Pin") },
                                 onClick = {
                                     more = false
-                                    renameValue = title
-                                    renameOpen = true
+                                    viewModel.togglePinnedAlbum(albumId)
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("Delete album") },
+                                text = { Text("Share") },
                                 onClick = {
                                     more = false
-                                    confirmDeleteAlbum = true
+                                    val items = albumPhotos
+                                    if (items.isEmpty()) return@DropdownMenuItem
+                                    val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                                        type = "*/*"
+                                        putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(items.map { it.uri }))
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    try {
+                                        context.startActivity(Intent.createChooser(intent, "Share album"))
+                                    } catch (_: Exception) {
+                                        Toast.makeText(context, "Couldn’t share album", Toast.LENGTH_SHORT).show()
+                                    }
                                 },
                             )
+                            if (album?.isUser == true && selectionMode) {
+                                DropdownMenuItem(
+                                    text = { Text("Remove from album") },
+                                    onClick = {
+                                        more = false
+                                        viewModel.removeSelectionFromAlbum(albumId)
+                                    },
+                                )
+                            }
+                            if (album?.isUser == true) {
+                                DropdownMenuItem(
+                                    text = { Text("Rename") },
+                                    onClick = {
+                                        more = false
+                                        renameValue = title
+                                        renameOpen = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Delete album") },
+                                    onClick = {
+                                        more = false
+                                        confirmDeleteAlbum = true
+                                    },
+                                )
+                            }
                         }
                     }
-                }
-            },
-            windowInsets = WindowInsets(0, 0, 0, 0),
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background,
-            ),
-        )
+                },
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                ),
+            )
+        }
         if (albumPhotos.isEmpty()) {
             EmptyLibraryPane()
         } else {

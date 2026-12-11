@@ -11,12 +11,16 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,10 +88,14 @@ import com.agon.app.ui.components.LumaWordmark
 import com.agon.app.ui.components.rememberLumaHaptics
 import com.agon.app.ui.components.ErrorPane
 import com.agon.app.ui.components.LimitedAccessBanner
+import com.agon.app.ui.components.LiquidGlassPill
+import com.agon.app.ui.components.LiquidGlassSurface
 import com.agon.app.ui.components.LoadingPane
 import com.agon.app.ui.components.PhotoAction
 import com.agon.app.ui.components.PhotoGrid
+import com.agon.app.ui.motion.MotionTokens
 import com.agon.app.ui.motion.lumaSpring
+import com.agon.app.ui.theme.ShapeExtraLarge
 import com.agon.app.viewmodel.GalleryUiState
 import com.agon.app.viewmodel.GalleryViewModel
 
@@ -117,8 +125,8 @@ fun PhotosScreen(
     val keepAspectRatio by viewModel.keepAspectRatio.collectAsStateWithLifecycle()
     val confirmDeletePref by viewModel.confirmDelete.collectAsStateWithLifecycle()
     val showDates by viewModel.showDates.collectAsStateWithLifecycle()
-    val visiblePhotos = remember(photos, favorites, sortOrder, searchQuery, favoritesOnly, hidden) {
-        viewModel.visiblePhotos(favoritesOnly = favoritesOnly, applyTypeFilter = false)
+    val visiblePhotos = remember(photos, favorites, sortOrder, searchQuery, favoritesOnly, hidden, filter) {
+        viewModel.visiblePhotos(favoritesOnly = favoritesOnly, applyTypeFilter = !favoritesOnly)
     }
     val gridState = rememberLazyGridState()
     val haptics = rememberLumaHaptics()
@@ -356,7 +364,23 @@ fun PhotosScreen(
                             header = {
                                 Column {
                                     ToolbarRow(
+                                        favoritesOnly = favoritesOnly,
+                                        filter = filter,
+                                        dateZoom = dateZoom,
                                         searchOpen = searchOpen,
+                                        onFilterChange = {
+                                            haptics.tick()
+                                            viewModel.setFilter(it)
+                                        },
+                                        onCycleDateZoom = {
+                                            haptics.tick()
+                                            val next = when (dateZoom) {
+                                                DateZoom.Days -> DateZoom.Months
+                                                DateZoom.Months -> DateZoom.Years
+                                                DateZoom.Years -> DateZoom.Days
+                                            }
+                                            viewModel.setDateZoom(next)
+                                        },
                                         onToggleSearch = {
                                             haptics.tick()
                                             searchOpen = !searchOpen
@@ -368,28 +392,36 @@ fun PhotosScreen(
                                     )
                                     AnimatedVisibility(
                                         visible = searchOpen,
-                                        enter = fadeIn(lumaSpring()) + slideInVertically(lumaSpring()) { -it / 3 },
-                                        exit = fadeOut(lumaSpring()) + slideOutVertically(lumaSpring()) { -it / 3 },
+                                        enter = expandVertically(MotionTokens.gentleSpring()) +
+                                            fadeIn(MotionTokens.fastEffectsSpec()),
+                                        exit = shrinkVertically(MotionTokens.gentleSpring()) +
+                                            fadeOut(MotionTokens.fastEffectsSpec()),
                                     ) {
-                                        OutlinedTextField(
-                                            value = searchQuery,
-                                            onValueChange = viewModel::setSearchQuery,
+                                        LiquidGlassSurface(
+                                            shape = ShapeExtraLarge,
+                                            shadowElevation = 6.dp,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                                            placeholder = { Text("Search name or date") },
-                                            singleLine = true,
-                                            shape = RoundedCornerShape(22.dp),
-                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                                            trailingIcon = {
-                                                if (searchQuery.isNotEmpty()) {
-                                                    IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                                                        Icon(Icons.Outlined.Close, contentDescription = "Clear")
+                                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                                        ) {
+                                            OutlinedTextField(
+                                                value = searchQuery,
+                                                onValueChange = viewModel::setSearchQuery,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                placeholder = { Text("Search name or date") },
+                                                singleLine = true,
+                                                shape = ShapeExtraLarge,
+                                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                                                trailingIcon = {
+                                                    if (searchQuery.isNotEmpty()) {
+                                                        IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                                                            Icon(Icons.Outlined.Close, contentDescription = "Clear")
+                                                        }
                                                     }
-                                                }
-                                            },
-                                        )
+                                                },
+                                            )
+                                        }
                                     }
                                     if (permissionStatus == MediaPermissionStatus.Partial) {
                                         LimitedAccessBanner(onManage = onManageLimitedAccess)
@@ -407,20 +439,77 @@ fun PhotosScreen(
 
 @Composable
 private fun ToolbarRow(
+    favoritesOnly: Boolean,
+    filter: MediaFilter,
+    dateZoom: DateZoom,
     searchOpen: Boolean,
+    onFilterChange: (MediaFilter) -> Unit,
+    onCycleDateZoom: () -> Unit,
     onToggleSearch: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.End,
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onToggleSearch) {
+        if (!favoritesOnly) {
+            MediaFilter.entries.forEach { option ->
+                val selected = filter == option
+                LiquidGlassPill(
+                    selected = selected,
+                    onClick = { onFilterChange(option) },
+                ) {
+                    Text(
+                        text = when (option) {
+                            MediaFilter.All -> "All"
+                            MediaFilter.Photos -> "Photos"
+                            MediaFilter.Videos -> "Videos"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        LiquidGlassPill(
+            onClick = onCycleDateZoom,
+        ) {
+            AnimatedContent(
+                targetState = dateZoom,
+                transitionSpec = { fadeIn(MotionTokens.fastEffectsSpec()) togetherWith fadeOut(MotionTokens.fastEffectsSpec()) },
+                label = "date-zoom-label",
+            ) { zoom ->
+                Text(
+                    text = when (zoom) {
+                        DateZoom.Days -> "Days"
+                        DateZoom.Months -> "Months"
+                        DateZoom.Years -> "Years"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        LiquidGlassPill(
+            selected = searchOpen,
+            onClick = onToggleSearch,
+        ) {
             Icon(
                 imageVector = if (searchOpen) Icons.Outlined.Close else Icons.Outlined.Search,
                 contentDescription = "Search",
+                tint = if (searchOpen) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
             )
         }
     }
@@ -439,21 +528,23 @@ private fun SelectionBar(
     onAddToAlbum: () -> Unit = {},
     onFavorite: () -> Unit = {},
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-        modifier = Modifier.fillMaxWidth(),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+    LiquidGlassSurface(
+        shape = ShapeExtraLarge,
+        shadowElevation = 10.dp,
+        accentHighlight = true,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onClose) {
                 Icon(Icons.Outlined.Close, contentDescription = "Cancel")
             }
             Text(
-                text = "$count",
+                text = "$count selected",
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )

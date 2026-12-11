@@ -186,6 +186,7 @@ fun PhotoGrid(
                     contentDescription = photo.name.ifBlank { "Photo from $date" },
                     onContextAction = onContextAction?.let { handler -> { action -> handler(photo, action) } },
                     cornerRadius = corner,
+                    modifier = Modifier.animateItem(),
                 )
             }
         }
