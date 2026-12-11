@@ -1,153 +1,191 @@
+<!--
+  LUMA — Android Gallery
+  Maintainer: Vivek Singh · Glow Labs
+-->
+
 <div align="center">
 
 # L U M A
 
-### Your photos. Your moments. A little more in focus.
+### Your library, in a clearer light.
 
-A calm, photo-first gallery for Android — built to make browsing, organizing and revisiting your media feel effortless.
+A native Android photo and video gallery focused on thoughtful browsing, useful organization and a calm, expressive interface.
 
 <br/>
 
-<img src="https://img.shields.io/badge/ANDROID-API%2024%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android API 24 and above" />
-<img src="https://img.shields.io/badge/KOTLIN-NATIVE-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin" />
-<img src="https://img.shields.io/badge/JETPACK-COMPOSE-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
-<img src="https://img.shields.io/badge/MATERIAL-3-6750A4?style=for-the-badge" alt="Material 3" />
-<img src="https://img.shields.io/badge/STATUS-IN%20DEVELOPMENT-F59E0B?style=for-the-badge" alt="In development" />
-
-<br/><br/>
-
-<a href="#getting-started">
-  <img src="https://img.shields.io/badge/BUILD%20IT%20YOURSELF-171717?style=for-the-badge&logo=android&logoColor=white" alt="Build it yourself" />
-</a>
-&nbsp;
 <a href="https://github.com/Vvixek-Personal/LUMA">
-  <img src="https://img.shields.io/badge/EXPLORE%20SOURCE-333333?style=for-the-badge&logo=github&logoColor=white" alt="Explore source code" />
+  <img src="https://img.shields.io/badge/PLATFORM-ANDROID-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
+</a>
+<a href="https://kotlinlang.org/">
+  <img src="https://img.shields.io/badge/BUILT%20WITH-KOTLIN-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin" />
+</a>
+<a href="https://developer.android.com/compose">
+  <img src="https://img.shields.io/badge/UI-JETPACK%20COMPOSE-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
+</a>
+<a href="https://developer.android.com/develop/ui/compose/designsystems/material3">
+  <img src="https://img.shields.io/badge/DESIGN-MATERIAL%203-6750A4?style=for-the-badge" alt="Material 3" />
+</a>
+<img src="https://img.shields.io/badge/STATUS-ACTIVE%20DEVELOPMENT-F59E0B?style=for-the-badge" alt="Active development" />
+
+<br/><br/>
+
+<a href="#features">
+  <img src="https://img.shields.io/badge/EXPLORE%20FEATURES-20242C?style=for-the-badge" alt="Explore features" />
 </a>
 &nbsp;
-<a href="https://github.com/Vvixek-Personal/LUMA/issues/new">
-  <img src="https://img.shields.io/badge/REPORT%20A%20BUG-CB3837?style=for-the-badge&logo=github&logoColor=white" alt="Report a bug" />
+<a href="#build-from-source">
+  <img src="https://img.shields.io/badge/BUILD%20FROM%20SOURCE-20242C?style=for-the-badge&logo=android&logoColor=white" alt="Build from source" />
+</a>
+&nbsp;
+<a href="https://github.com/Vvixek-Personal/LUMA/issues">
+  <img src="https://img.shields.io/badge/ISSUES%20%26%20FEEDBACK-20242C?style=for-the-badge&logo=github&logoColor=white" alt="Issues and feedback" />
 </a>
 
 <br/><br/>
 
-<sub>Designed and developed with care by <strong>Vivek Singh · Glow Labs</strong></sub>
+<sub>Designed and developed by <strong>Vivek Singh · Glow Labs</strong></sub>
 
 </div>
 
 ---
 
-## ✦ A gallery that stays out of the way
+## About LUMA
 
-LUMA is a native Android gallery for the photos and videos already on your device. It focuses on a clean browsing experience, useful organization tools and quick access to the moments you want to find again.
+LUMA is a local-first Android gallery for the photos and videos available to the app through Android's media library. It brings a date-based library, albums, a full-screen viewer, video playback, editing tools and personalisation into one Compose application.
 
-The project is actively evolving. The features below describe what is present in the current source; unfinished ideas are not presented as shipped functionality.
+The interface is built around reusable components, expressive motion and a liquid-glass visual language. LUMA is actively being developed; this README distinguishes current source-code functionality from ideas that may be explored later.
 
-<div align="center">
-
-| Browse | Organize | Personalize |
-|:---:|:---:|:---:|
-| A date-based photo and video library | Albums, favorites and hidden items | Themes, grid and playback preferences |
-| Search, filters and sorting | Useful media collections and tools | Haptics and a calmer viewing experience |
-
-</div>
-
-## ✦ What LUMA can do
+## Features
 
 <table>
-  <tr>
-    <td width="50%" valign="top">
+<tr>
+<td width="50%" valign="top">
 
-### ▦ Browse your library
+### ▦ Browse
 
-- Photos and videos from Android MediaStore
-- Date-based timeline and grouping
+- Photo and video timeline backed by Android MediaStore
+- Date-based grouping and date zoom controls
 - Search by filename and date
-- Media filters and sorting
-- Adjustable grid size and pull-to-refresh
-- Automatic refresh when the device library changes
+- Media-type filters and sorting
+- Adjustable grid size and aspect-ratio preference
+- Pull-to-refresh
+- Library updates observed through MediaStore content observers
+- Limited photo/video access support where Android provides it
 
-    </td>
-    <td width="50%" valign="top">
+</td>
+<td width="50%" valign="top">
 
-### ◫ Keep things organized
+### ◫ Organize
 
-- Browse device albums
-- Create and manage custom in-app albums
-- Mark favorite media
-- PIN-gated Hidden view
-- Recent views and useful media collections
-- Quick access to screenshots, downloads and recordings
+- Device album browsing
+- Custom in-app albums
+- Favorites
+- PIN-gated Hidden collection
+- Recent media and recently viewed items
+- Screenshots, downloads and recordings collections
+- Large-file and duplicate-finding utilities
+- Media details and captions
 
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
 
 ### ◉ View and play
 
-- Swipe through photos and videos
-- View media details and share items
-- Media3 / ExoPlayer video playback
-- Vertical Reels-style browsing for short-form videos
-- Playback preferences in Settings
+- Full-screen image and video viewer
+- Swipe navigation between media
+- Zoomable image viewing
+- Media details and sharing
+- Video playback powered by AndroidX Media3 / ExoPlayer
+- Playback preferences for autoplay, mute and looping
+- Vertical Reels-style video browsing
+- Slideshow support in the viewer
 
-    </td>
-    <td width="50%" valign="top">
+</td>
+<td width="50%" valign="top">
 
-### ✧ Make it yours
+### ✧ Edit and personalize
 
-- System, Light and Dark themes
+- Photo rotation
+- Original, Mono, Warm and Cool looks
+- Save edited copies to the device media library
+- System, Light and Dark appearance modes
+- Color palette selection
+- AMOLED black option
 - Haptic feedback preference
-- Grid and date-grouping preferences
-- Original, Mono, Warm and Cool photo looks
-- Rotate photos and save edited copies
-- Large-file and duplicate-finding utilities
+- Standard-motion preference
+- Grid, sorting and date-view preferences
 
-    </td>
-  </tr>
+</td>
+</tr>
 </table>
 
-<sub><strong>Note about Hidden:</strong> the current Hidden view is PIN-gated at the app level. It is not encrypted storage and should not be treated as a secure vault.</sub>
+> **Privacy note:** Hidden is currently PIN-gated inside the app. It is not encrypted storage and should not be considered a secure vault. The duplicate-finding utility is a gallery convenience feature, not a guarantee of byte-for-byte duplicate detection.
 
-## ✦ Privacy and media access
+## Interface and experience
 
-LUMA reads the media that Android makes available through **MediaStore**. It supports the platform's different permission models, including selected-photo access on supported Android versions.
+LUMA uses Jetpack Compose and Material 3 with a custom theme and reusable UI components.
 
-LUMA does not need broad all-files access just to display the gallery. Android permission prompts remain in control of which photos and videos the app can read.
+- **Liquid-glass surfaces** for selected controls and panels.
+- **Theme-aware colors** with System, Light and Dark modes.
+- **Motion tokens** for consistent springs, easing and transitions.
+- **Expressive interactions** including press feedback and animated state changes.
+- **Floating gallery background** behind the main application surfaces.
+- **Dedicated studio theme** for photo editing surfaces.
 
-| Permission | Why it is declared |
-|---|---|
-| `READ_MEDIA_IMAGES` | Read photos on Android 13 and newer. |
-| `READ_MEDIA_VIDEO` | Read videos on Android 13 and newer. |
-| `READ_MEDIA_VISUAL_USER_SELECTED` | Support selected-photo and selected-video access on Android 14 and newer. |
-| `READ_EXTERNAL_STORAGE` | Read media on older Android versions (limited to API 32 and below in the manifest). |
-| `INTERNET` | Network access for features or libraries that require it. |
-| `SET_WALLPAPER` | Support the wallpaper-setting capability. |
+The app's current navigation includes Photos, Albums, Favorites and Settings, with separate viewer, album-detail, editor and Reels experiences.
 
-LUMA's current Hidden view is not encryption. Review the app's permission prompts and Android settings to manage media access at any time.
+## Technology
 
-## ✦ Built with
-
-| Layer | Technology |
+| Area | Implementation |
 |---|---|
 | Language | Kotlin |
-| UI | Jetpack Compose |
+| UI toolkit | Jetpack Compose |
 | Design system | Material 3 |
 | Image loading | Coil 3 |
-| Video playback | AndroidX Media3 / ExoPlayer |
+| Video engine | AndroidX Media3 / ExoPlayer |
 | Navigation | Navigation Compose |
-| State | Lifecycle ViewModel and Kotlin Flow |
+| UI state | Lifecycle ViewModel, Kotlin Flow |
 | Preferences | Jetpack DataStore Preferences |
 | Serialization | kotlinx.serialization |
-| Build system | Gradle Kotlin DSL |
+| Media access | Android MediaStore and ContentObserver |
+| Build | Gradle Kotlin DSL |
+| Java / Kotlin target | JVM 17 |
 
-## ✦ Getting started
+## Project structure
 
-Want to build LUMA locally? You will need:
+The main application code lives under `app/src/main/java/com/agon/app/`.
 
-- Android Studio with Android SDK support for API 36
+```text
+LUMA/
+├── app/
+│   └── src/main/
+│       ├── java/com/agon/app/
+│       │   ├── data/             # Media models, repository, permissions, preferences
+│       │   ├── ui/
+│       │   │   ├── components/   # Gallery, glass, viewer and player components
+│       │   │   ├── motion/       # Motion tokens and interaction modifiers
+│       │   │   ├── screens/      # Photos, albums, viewer, editor, Reels, settings
+│       │   │   └── theme/        # Color schemes, palettes, shapes and typography
+│       │   ├── viewmodel/        # Gallery state and application actions
+│       │   └── MainActivity.kt   # Theme, permission flow and navigation
+│       └── res/                  # Android resources and launcher assets
+├── gradle/                       # Gradle wrapper configuration
+├── build.gradle.kts
+├── settings.gradle.kts
+├── gradlew
+└── gradlew.bat
+```
+
+## Build from source
+
+### Requirements
+
+- Android Studio with Android SDK support
 - JDK 17
-- Android SDK Platform 36 and Build Tools 36.0.0
+- Android SDK Platform 36
+- Android Build Tools 36.0.0
 - Git
 
 ### 1. Clone the repository
@@ -157,7 +195,7 @@ git clone https://github.com/Vvixek-Personal/LUMA.git
 cd LUMA
 ```
 
-### 2. Build a debug APK
+### 2. Build the debug APK
 
 **Windows**
 
@@ -171,7 +209,7 @@ gradlew.bat assembleDebug
 ./gradlew assembleDebug
 ```
 
-### 3. Install on a connected Android device
+### 3. Install on a connected device
 
 **Windows**
 
@@ -191,76 +229,70 @@ The debug APK is generated at:
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Open the project in Android Studio and allow Gradle to sync, or use the Gradle wrapper commands above. On first launch, grant the requested photo and video access to populate the library.
+You can also open the cloned project in Android Studio and let Gradle sync before running the app.
 
-## ✦ Project structure
+## Media access and privacy
 
-```text
-LUMA/
-├── app/
-│   └── src/main/
-│       ├── java/com/agon/app/
-│       │   ├── data/           # Media access, models, permissions, preferences
-│       │   ├── ui/
-│       │   │   ├── components/ # Reusable gallery and player components
-│       │   │   ├── motion/     # Motion helpers
-│       │   │   ├── screens/    # Gallery, albums, viewer, editor, settings
-│       │   │   └── theme/      # Colors, typography and app theme
-│       │   ├── viewmodel/      # Gallery state and actions
-│       │   └── MainActivity.kt
-│       └── res/                # Android resources and launcher assets
-├── gradle/                     # Gradle wrapper configuration
-├── build.gradle.kts
-├── settings.gradle.kts
-├── gradlew
-└── gradlew.bat
-```
+LUMA reads photos and videos through Android's MediaStore APIs. The app uses Android's media permissions rather than requiring broad all-files access for ordinary gallery browsing.
 
-## ✦ Development status
+Permission behaviour varies by Android version. On supported versions, users can grant access to selected photos and videos instead of the entire library. The app includes a permission flow for requesting access and directing users to system settings when access has been denied.
 
-LUMA is an active work in progress. APIs, visuals and behavior may change as the project develops. There is currently no published stable release or downloadable release APK.
+Relevant declared permissions include:
 
-Useful places to follow the work:
+| Permission | Purpose |
+|---|---|
+| `READ_MEDIA_IMAGES` | Read images on Android 13 and newer. |
+| `READ_MEDIA_VIDEO` | Read videos on Android 13 and newer. |
+| `READ_MEDIA_VISUAL_USER_SELECTED` | Support selected visual-media access on Android 14 and newer. |
+| `READ_EXTERNAL_STORAGE` | Legacy media access on older Android versions. |
+| `INTERNET` | Network access declared by the app. |
+| `SET_WALLPAPER` | Allow the viewer to set an image as wallpaper. |
 
-- [Browse the source code](https://github.com/Vvixek-Personal/LUMA)
-- [View open issues](https://github.com/Vvixek-Personal/LUMA/issues)
-- [Report a bug or request an improvement](https://github.com/Vvixek-Personal/LUMA/issues/new)
+Grant only the media access you are comfortable with. You can review or change the app's permissions from Android Settings.
 
-When reporting a problem, include your Android version, device model, steps to reproduce and relevant logs. Please do not upload personal photos or videos.
+## Development status
 
-## ✦ License
+LUMA is an active project and is not presented as a stable production release. Features, visuals and internal APIs may change as development continues. No published stable release or downloadable release APK is currently documented in this repository.
 
-This repository currently does **not** contain a `LICENSE` file. Until a license is added, the code remains under the default copyright rules; public visibility does not grant permission to reuse, modify or redistribute it.
+For bugs and suggestions, use [GitHub Issues](https://github.com/Vvixek-Personal/LUMA/issues). Include your Android version, device model and reproducible steps. Please do not attach private photos or videos.
+
+## License
+
+There is currently no `LICENSE` file in this repository. Until a license is added, the source remains subject to default copyright rules. Public availability on GitHub does not by itself grant permission to reuse, modify or redistribute the code.
 
 ---
 
-## ✦ Connect with me
+## Connect
 
 <div align="center">
 
 <a href="https://github.com/Vvixek-Personal">
-  <img src="https://avatars.githubusercontent.com/u/291766505?v=4" alt="Vivek Singh — GitHub profile avatar" width="112" />
+  <img src="https://avatars.githubusercontent.com/u/291766505?v=4" width="104" alt="Vivek Singh GitHub profile" />
 </a>
 
 ### Vivek Singh
 
-**Glow Labs** · Independent software projects and product experiments
+**Glow Labs**
+
+Independent software projects, Android development and product experiments.
+
+<br/>
 
 <a href="https://github.com/Vvixek-Personal">
-  <img src="https://img.shields.io/badge/GITHUB-@Vvixek-Personal-181717?style=for-the-badge&logo=github&logoColor=white" alt="Visit Vivek Singh on GitHub" />
+  <img src="https://img.shields.io/badge/GITHUB-FOLLOW-181717?style=for-the-badge&logo=github&logoColor=white" alt="Follow on GitHub" />
 </a>
 &nbsp;
 <a href="https://github.com/Vvixek-Personal?tab=repositories">
-  <img src="https://img.shields.io/badge/ALL%20PROJECTS-EXPLORE-4C6EF5?style=for-the-badge&logo=github&logoColor=white" alt="Explore all public repositories" />
+  <img src="https://img.shields.io/badge/PROJECTS-EXPLORE-4C6EF5?style=for-the-badge&logo=github&logoColor=white" alt="Explore projects" />
+</a>
+&nbsp;
+<a href="https://github.com/Vvixek-Personal/LUMA">
+  <img src="https://img.shields.io/badge/LUMA-SOURCE-6750A4?style=for-the-badge&logo=github&logoColor=white" alt="LUMA source code" />
 </a>
 
 <br/><br/>
 
-[GitHub Profile](https://github.com/Vvixek-Personal) · [All Repositories](https://github.com/Vvixek-Personal?tab=repositories) · [LUMA Source Code](https://github.com/Vvixek-Personal/LUMA)
-
-<br/>
-
-<sub>Built and maintained by **Vivek Singh · Glow Labs**</sub>
+<sub>Made with care by <strong>Vivek Singh · Glow Labs</strong></sub>
 
 </div>
 
