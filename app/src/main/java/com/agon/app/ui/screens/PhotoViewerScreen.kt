@@ -69,6 +69,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -149,6 +150,9 @@ fun PhotoViewerScreen(
     }
     val pagerState = rememberPagerState(initialPage = initialIndex) { photos.size }
     var showChrome by remember { mutableStateOf(true) }
+    var timelineInteracting by remember { mutableStateOf(false) }
+    var userActivityTick by remember { mutableIntStateOf(0) }
+    var wasPlayingBeforeDrag by remember { mutableStateOf(false) }
     var currentScale by remember { mutableFloatStateOf(1f) }
     var showDetails by remember { mutableStateOf(false) }
     var slideshow by remember { mutableStateOf(false) }
@@ -211,6 +215,7 @@ fun PhotoViewerScreen(
     LaunchedEffect(pagerState.currentPage) {
         currentScale = 1f
         showChrome = true
+        timelineInteracting = false
     }
 
     LaunchedEffect(slideshow, photos.size) {
@@ -225,8 +230,8 @@ fun PhotoViewerScreen(
     val currentPhoto = photos.getOrNull(pagerState.currentPage)
     val isFavorite = currentPhoto?.key in favorites
 
-    LaunchedEffect(showChrome, playing, currentPhoto?.isVideo, dragging) {
-        if (showChrome && playing && currentPhoto?.isVideo == true && !dragging) {
+    LaunchedEffect(showChrome, playing, currentPhoto?.isVideo, dragging, timelineInteracting, userActivityTick) {
+        if (showChrome && playing && currentPhoto?.isVideo == true && !dragging && !timelineInteracting) {
             delay(3200)
             showChrome = false
         }
@@ -259,7 +264,15 @@ fun PhotoViewerScreen(
 
     LaunchedEffect(dragging, dismissing, currentPhoto?.isVideo) {
         if (currentPhoto?.isVideo != true) return@LaunchedEffect
-        if (dragging || dismissing) player.pause() else player.play()
+        if (dragging || dismissing) {
+            if (player.isPlaying) {
+                wasPlayingBeforeDrag = true
+                player.pause()
+            }
+        } else if (wasPlayingBeforeDrag) {
+            wasPlayingBeforeDrag = false
+            player.play()
+        }
     }
 
     fun finishDismiss() {
@@ -372,11 +385,20 @@ fun PhotoViewerScreen(
                         player = player,
                         showVideoControls = showChrome && isCurrent && !dragging && !dismissing,
                         onTap = { showChrome = !showChrome },
-                        onUserAction = { showChrome = true },
+                        onUserAction = {
+                            showChrome = true
+                            userActivityTick++
+                        },
                         onScaleChange = { scale ->
                             if (page == pagerState.currentPage) currentScale = scale
                         },
                         loopDefault = loopVideos,
+                        onTimelineInteractionChange = { active ->
+                            if (isCurrent) {
+                                timelineInteracting = active
+                                if (!active) userActivityTick++
+                            }
+                        },
                     )
                 }
             }
@@ -642,9 +664,9 @@ fun PhotoViewerScreen(
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 18.dp, start = 24.dp, end = 24.dp),
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 66.dp, start = 24.dp, end = 24.dp),
             )
         }
     }
@@ -660,6 +682,7 @@ private fun ViewerPage(
     onUserAction: () -> Unit,
     onScaleChange: (Float) -> Unit,
     loopDefault: Boolean = false,
+    onTimelineInteractionChange: (Boolean) -> Unit = {},
 ) {
     var imageState by remember(photo.key) { mutableStateOf<AsyncImagePainter.State?>(null) }
 
@@ -677,6 +700,8 @@ private fun ViewerPage(
                     onUserAction = onUserAction,
                     modifier = Modifier.fillMaxSize(),
                     loopDefault = loopDefault,
+                    mediaKey = photo.key,
+                    onTimelineInteractionChange = onTimelineInteractionChange,
                 )
             } else {
                 Box(modifier = Modifier.fillMaxSize().background(Color.Black))
