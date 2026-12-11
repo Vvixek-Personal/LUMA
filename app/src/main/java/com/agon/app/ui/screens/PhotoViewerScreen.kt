@@ -49,43 +49,32 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Wallpaper
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material.icons.outlined.Slideshow
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -95,26 +84,28 @@ import com.agon.app.data.Photo
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.platform.testTag
+import com.agon.app.ui.components.ContextualActionBarState
+import com.agon.app.ui.components.ContextualBarMode
 import com.agon.app.ui.components.GlassIconButton
-import com.agon.app.ui.components.LiquidGlassPill
+import com.agon.app.ui.components.LiquidGlassContextualActionBar
 import com.agon.app.ui.components.LiquidGlassSurface
 import com.agon.app.ui.components.MediaDetailsSheet
+import com.agon.app.ui.components.OverflowDismissScrim
 import com.agon.app.ui.components.VideoEditorControls
-import com.agon.app.ui.components.createGalleryPlayer
+import com.agon.app.ui.components.ViewerContextualAction
 import com.agon.app.ui.components.ZoomableImage
+import com.agon.app.ui.components.createGalleryPlayer
 import com.agon.app.ui.components.rememberLumaHaptics
 import com.agon.app.ui.motion.MotionTokens
-import com.agon.app.ui.motion.lumaBouncy
 import com.agon.app.ui.motion.lumaSpring
 import com.agon.app.ui.theme.ShapeFull
 import com.agon.app.viewmodel.GalleryViewModel
 import com.agon.app.viewmodel.ViewerSession
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -150,13 +141,13 @@ fun PhotoViewerScreen(
     }
     val pagerState = rememberPagerState(initialPage = initialIndex) { photos.size }
     var showChrome by remember { mutableStateOf(true) }
+    var overflowOpen by remember { mutableStateOf(false) }
     var timelineInteracting by remember { mutableStateOf(false) }
     var userActivityTick by remember { mutableIntStateOf(0) }
     var wasPlayingBeforeDrag by remember { mutableStateOf(false) }
     var currentScale by remember { mutableFloatStateOf(1f) }
     var showDetails by remember { mutableStateOf(false) }
     var slideshow by remember { mutableStateOf(false) }
-    var moreMenu by remember { mutableStateOf(false) }
     val view = LocalView.current
     val focusRequester = remember { FocusRequester() }
     var playing by remember { mutableStateOf(true) }
@@ -206,7 +197,13 @@ fun PhotoViewerScreen(
         }
     }
 
-    BackHandler(enabled = !dismissing) { onBack() }
+    BackHandler(enabled = overflowOpen || !dismissing) {
+        if (overflowOpen) {
+            overflowOpen = false
+        } else {
+            onBack()
+        }
+    }
 
     LaunchedEffect(photos) {
         if (photos.isEmpty()) onBack()
@@ -215,6 +212,7 @@ fun PhotoViewerScreen(
     LaunchedEffect(pagerState.currentPage) {
         currentScale = 1f
         showChrome = true
+        overflowOpen = false
         timelineInteracting = false
     }
 
@@ -230,8 +228,18 @@ fun PhotoViewerScreen(
     val currentPhoto = photos.getOrNull(pagerState.currentPage)
     val isFavorite = currentPhoto?.key in favorites
 
-    LaunchedEffect(showChrome, playing, currentPhoto?.isVideo, dragging, timelineInteracting, userActivityTick) {
-        if (showChrome && playing && currentPhoto?.isVideo == true && !dragging && !timelineInteracting) {
+    LaunchedEffect(
+        showChrome,
+        playing,
+        currentPhoto?.isVideo,
+        dragging,
+        timelineInteracting,
+        overflowOpen,
+        userActivityTick,
+    ) {
+        if (showChrome && playing && currentPhoto?.isVideo == true &&
+            !dragging && !timelineInteracting && !overflowOpen
+        ) {
             delay(3200)
             showChrome = false
         }
@@ -358,6 +366,7 @@ fun PhotoViewerScreen(
                     onDragStarted = {
                         dragging = true
                         showChrome = false
+                        overflowOpen = false
                         settling = false
                         player.pause()
                     },
@@ -384,7 +393,14 @@ fun PhotoViewerScreen(
                         isCurrent = isCurrent,
                         player = player,
                         showVideoControls = showChrome && isCurrent && !dragging && !dismissing,
-                        onTap = { showChrome = !showChrome },
+                        onTap = {
+                            if (overflowOpen) {
+                                overflowOpen = false
+                                userActivityTick++
+                            } else {
+                                showChrome = !showChrome
+                            }
+                        },
                         onUserAction = {
                             showChrome = true
                             userActivityTick++
@@ -404,8 +420,17 @@ fun PhotoViewerScreen(
             }
         }
 
+        // Outside-tap dismiss scrim behind Top Bar and Overflow Bar
+        OverflowDismissScrim(
+            visible = overflowOpen && !dragging && !dismissing,
+            onDismiss = {
+                overflowOpen = false
+                userActivityTick++
+            },
+        )
+
         AnimatedVisibility(
-            visible = showChrome && !dragging && !dismissing && dragFraction < 0.02f,
+            visible = (showChrome || overflowOpen) && !dragging && !dismissing && dragFraction < 0.02f,
             enter = fadeIn(lumaSpring()) + scaleIn(initialScale = 0.98f, animationSpec = lumaSpring()),
             exit = fadeOut(lumaSpring()),
         ) {
@@ -420,6 +445,7 @@ fun PhotoViewerScreen(
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
                     onClick = onBack,
+                    modifier = Modifier.testTag("viewer_back_button"),
                 )
                 Spacer(Modifier.weight(1f))
                 val heartScale by animateFloatAsState(
@@ -436,7 +462,7 @@ fun PhotoViewerScreen(
                             viewModel.toggleFavorite(it.key)
                         }
                     },
-                    tint = if (isFavorite) Color(0xFFE25D5D) else Color.White,
+                    tint = if (isFavorite) Color(0xFFE25D5D) else null,
                     accent = isFavorite,
                     modifier = Modifier
                         .graphicsLayer {
@@ -446,218 +472,146 @@ fun PhotoViewerScreen(
                         .testTag("viewer_favorite_button"),
                 )
                 Spacer(Modifier.width(8.dp))
-                Box {
-                    GlassIconButton(
-                        icon = Icons.Outlined.MoreVert,
-                        contentDescription = "More",
-                        onClick = { moreMenu = true },
-                    )
-                        DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text(if (slideshow) "Stop slideshow" else "Slideshow") },
-                                onClick = {
-                                    moreMenu = false
-                                    slideshow = !slideshow
-                                    haptics.tick()
-                                },
-                            )
-                            if (currentPhoto?.isVideo != true) {
-                                DropdownMenuItem(
-                                    text = { Text("Edit") },
-                                    onClick = {
-                                        moreMenu = false
-                                        currentPhoto?.let { viewModel.openEditor(it) }
-                                    },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text("Details") },
-                                onClick = {
-                                    moreMenu = false
-                                    showDetails = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Hide") },
-                                onClick = {
-                                    moreMenu = false
-                                    currentPhoto?.let {
-                                        viewModel.toggleHidden(it.key)
-                                        onBack()
-                                    }
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Delete") },
-                                onClick = {
-                                    moreMenu = false
-                                    val photo = currentPhoto ?: return@DropdownMenuItem
-                                    val pending = viewModel.createDeleteRequest(setOf(photo.key))
-                                    if (pending != null) {
-                                        deleteLauncher.launch(IntentSenderRequest.Builder(pending).build())
-                                    } else {
-                                        viewModel.deleteLegacy(setOf(photo.key))
-                                        viewModel.refresh()
-                                        onBack()
-                                    }
-                                },
-                            )
-                            if (currentPhoto?.isVideo != true) {
-                                DropdownMenuItem(
-                                    text = { Text("Set as wallpaper") },
-                                    leadingIcon = { Icon(Icons.Outlined.Wallpaper, contentDescription = null) },
-                                    onClick = {
-                                        moreMenu = false
-                                        currentPhoto?.let { photo ->
-                                            scope.launch {
-                                                val ok = withContext(Dispatchers.IO) {
-                                                    runCatching {
-                                                        context.contentResolver.openInputStream(photo.uri)?.use { stream ->
-                                                            WallpaperManager.getInstance(context).setStream(stream)
-                                                        }
-                                                    }.isSuccess
-                                                }
-                                                Toast.makeText(
-                                                    context,
-                                                    if (ok) "Wallpaper updated" else "Couldn’t set wallpaper",
-                                                    Toast.LENGTH_SHORT,
-                                                ).show()
-                                            }
-                                        }
-                                    },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text("Copy name") },
-                                onClick = {
-                                    moreMenu = false
-                                    currentPhoto?.let { photo ->
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("name", photo.name))
-                                        Toast.makeText(context, "Name copied", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Copy") },
-                                onClick = {
-                                    moreMenu = false
-                                    currentPhoto?.let { photo ->
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, photo.name, photo.uri))
-                                        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Open with") },
-                                leadingIcon = { Icon(Icons.Outlined.OpenInNew, contentDescription = null) },
-                                onClick = {
-                                    moreMenu = false
-                                    currentPhoto?.let { photo ->
-                                        try {
-                                            context.startActivity(
-                                                Intent(Intent.ACTION_VIEW).apply {
-                                                    setDataAndType(
-                                                        photo.uri,
-                                                        if (photo.isVideo) "video/*" else "image/*",
-                                                    )
-                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                },
-                                            )
-                                        } catch (_: Exception) {
-                                            Toast.makeText(context, "Nothing can open this", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                    }
+                GlassIconButton(
+                    icon = Icons.Outlined.MoreVert,
+                    contentDescription = "More",
+                    accent = overflowOpen,
+                    onClick = {
+                        haptics.tick()
+                        showChrome = true
+                        overflowOpen = !overflowOpen
+                        userActivityTick++
+                    },
+                    modifier = Modifier.testTag("viewer_more_button"),
+                )
                 Spacer(Modifier.width(8.dp))
                 GlassIconButton(
                     icon = Icons.Outlined.Share,
                     contentDescription = "Share",
                     onClick = { currentPhoto?.let { shareMedia(context, it) } },
+                    modifier = Modifier.testTag("viewer_share_button"),
                 )
             }
         }
-        AnimatedVisibility(
-            visible = showChrome && !dragging && !dismissing && dragFraction < 0.02f &&
-                currentPhoto != null && !currentPhoto.isVideo,
-            enter = fadeIn(MotionTokens.fastEffectsSpec()) + slideInVertically(MotionTokens.gentleSpring()) { it / 2 },
-            exit = fadeOut(MotionTokens.fastEffectsSpec()) + slideOutVertically(MotionTokens.snappySpring()) { it / 2 },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp, start = 20.dp, end = 20.dp),
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (showViewerName && currentPhoto != null) {
-                    Text(
-                        text = currentPhoto.name,
-                        color = Color.White.copy(alpha = 0.88f),
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                    )
-                }
-                LiquidGlassSurface(
-                    shape = ShapeFull,
-                    tint = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shadowElevation = 14.dp,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        LiquidGlassPill(
-                            onClick = { showDetails = true },
-                            modifier = Modifier.testTag("viewer_details_pill"),
-                        ) {
-                            Icon(
-                                Icons.Outlined.Info,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text("Details", style = MaterialTheme.typography.labelMedium)
+
+        val barMode = when {
+            dragging || dismissing || dragFraction >= 0.02f -> ContextualBarMode.Hidden
+            overflowOpen -> ContextualBarMode.Overflow
+            showChrome && currentPhoto?.isVideo == false -> ContextualBarMode.Compact
+            else -> ContextualBarMode.Hidden
+        }
+        LiquidGlassContextualActionBar(
+            state = ContextualActionBarState(
+                mode = barMode,
+                isVideo = currentPhoto?.isVideo == true,
+                isSlideshowActive = slideshow,
+            ),
+            onAction = { action ->
+                overflowOpen = false
+                userActivityTick++
+                val photo = currentPhoto ?: return@LiquidGlassContextualActionBar
+                when (action) {
+                    ViewerContextualAction.Slideshow -> {
+                        slideshow = !slideshow
+                        haptics.tick()
+                    }
+                    ViewerContextualAction.Edit -> {
+                        if (!photo.isVideo) viewModel.openEditor(photo)
+                    }
+                    ViewerContextualAction.Details -> {
+                        showDetails = true
+                    }
+                    ViewerContextualAction.Wallpaper -> {
+                        if (!photo.isVideo) {
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        context.contentResolver.openInputStream(photo.uri)?.use { stream ->
+                                            WallpaperManager.getInstance(context).setStream(stream)
+                                        }
+                                    }.isSuccess
+                                }
+                                Toast.makeText(
+                                    context,
+                                    if (ok) "Wallpaper updated" else "Couldn’t set wallpaper",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
                         }
-                        LiquidGlassPill(
-                            onClick = { currentPhoto?.let { viewModel.openEditor(it) } },
-                            modifier = Modifier.testTag("viewer_edit_pill"),
-                        ) {
-                            Icon(
-                                Icons.Outlined.Tune,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
+                    }
+                    ViewerContextualAction.CopyName -> {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("name", photo.name))
+                        Toast.makeText(context, "Name copied", Toast.LENGTH_SHORT).show()
+                    }
+                    ViewerContextualAction.Copy -> {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, photo.name, photo.uri))
+                        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                    }
+                    ViewerContextualAction.OpenWith -> {
+                        try {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(
+                                        photo.uri,
+                                        if (photo.isVideo) "video/*" else "image/*",
+                                    )
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                },
                             )
-                            Text("Edit", style = MaterialTheme.typography.labelMedium)
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "Nothing can open this", Toast.LENGTH_SHORT).show()
                         }
-                        LiquidGlassPill(
-                            onClick = {
-                                slideshow = !slideshow
-                                haptics.tick()
-                            },
-                            selected = slideshow,
-                            modifier = Modifier.testTag("viewer_slideshow_pill"),
-                        ) {
-                            Icon(
-                                Icons.Outlined.Slideshow,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                if (slideshow) "Stop" else "Play",
-                                style = MaterialTheme.typography.labelMedium,
-                            )
+                    }
+                    ViewerContextualAction.Hide -> {
+                        viewModel.toggleHidden(photo.key)
+                        onBack()
+                    }
+                    ViewerContextualAction.Delete -> {
+                        val pending = viewModel.createDeleteRequest(setOf(photo.key))
+                        if (pending != null) {
+                            deleteLauncher.launch(IntentSenderRequest.Builder(pending).build())
+                        } else {
+                            viewModel.deleteLegacy(setOf(photo.key))
+                            viewModel.refresh()
+                            onBack()
                         }
                     }
                 }
+            },
+            onOpenOverflow = {
+                haptics.tick()
+                showChrome = true
+                overflowOpen = true
+            },
+        )
+
+        AnimatedVisibility(
+            visible = showViewerName && showChrome && !overflowOpen &&
+                currentPhoto?.isVideo == false && !dragging && dragFraction < 0.02f,
+            enter = fadeIn(MotionTokens.fastEffectsSpec()) + slideInVertically(MotionTokens.gentleSpring()) { it / 3 },
+            exit = fadeOut(MotionTokens.fastEffectsSpec()) + slideOutVertically(MotionTokens.snappySpring()) { it / 3 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 18.dp, start = 24.dp, end = 24.dp),
+        ) {
+            LiquidGlassSurface(
+                shape = ShapeFull,
+                shadowElevation = 6.dp,
+            ) {
+                Text(
+                    text = currentPhoto?.name.orEmpty(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                )
             }
         }
-        if (showViewerName && showChrome && currentPhoto?.isVideo == true && !dragging) {
+
+        if (showViewerName && showChrome && !overflowOpen && currentPhoto?.isVideo == true && !dragging) {
             Text(
                 text = currentPhoto.name,
                 color = Color.White.copy(alpha = 0.86f),

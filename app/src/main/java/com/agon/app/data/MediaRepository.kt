@@ -84,6 +84,7 @@ class MediaRepository(private val context: Context) {
             heightColumn = MediaStore.Images.Media.HEIGHT,
             sizeColumn = MediaStore.Images.Media.SIZE,
             durationColumn = null,
+            orientationColumn = MediaStore.Images.Media.ORIENTATION,
         )
     }
 
@@ -106,6 +107,11 @@ class MediaRepository(private val context: Context) {
             heightColumn = MediaStore.Video.Media.HEIGHT,
             sizeColumn = MediaStore.Video.Media.SIZE,
             durationColumn = MediaStore.Video.Media.DURATION,
+            orientationColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                MediaStore.MediaColumns.ORIENTATION
+            } else {
+                null
+            },
         )
     }
 
@@ -122,6 +128,7 @@ class MediaRepository(private val context: Context) {
         heightColumn: String,
         sizeColumn: String,
         durationColumn: String?,
+        orientationColumn: String?,
     ): List<Photo> {
         val projection = buildList {
             add(idColumn)
@@ -134,6 +141,7 @@ class MediaRepository(private val context: Context) {
             add(heightColumn)
             add(sizeColumn)
             if (durationColumn != null) add(durationColumn)
+            if (orientationColumn != null) add(orientationColumn)
         }.toTypedArray()
 
         val sortOrder = "$takenColumn DESC, $addedColumn DESC"
@@ -156,6 +164,7 @@ class MediaRepository(private val context: Context) {
             val heightCol = cursor.getColumnIndexOrThrow(heightColumn)
             val sizeCol = cursor.getColumnIndexOrThrow(sizeColumn)
             val durationCol = durationColumn?.let { cursor.getColumnIndex(it) } ?: -1
+            val orientationCol = orientationColumn?.let { cursor.getColumnIndex(it) } ?: -1
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
@@ -166,6 +175,14 @@ class MediaRepository(private val context: Context) {
                     dateAddedSeconds > 0L -> dateAddedSeconds * 1000L
                     else -> 0L
                 }
+                var rawWidth = cursor.getInt(widthCol)
+                var rawHeight = cursor.getInt(heightCol)
+                val orientation = if (orientationCol >= 0) cursor.getInt(orientationCol) else 0
+                if (orientation % 180 != 0 && rawWidth > 0 && rawHeight > 0) {
+                    val tmp = rawWidth
+                    rawWidth = rawHeight
+                    rawHeight = tmp
+                }
                 items.add(
                     Photo(
                         id = id,
@@ -174,8 +191,8 @@ class MediaRepository(private val context: Context) {
                         dateTaken = resolvedDate,
                         bucketId = cursor.getString(bucketIdCol) ?: "0",
                         bucketName = cursor.getString(bucketNameCol).orEmpty().ifBlank { "Untitled" },
-                        width = cursor.getInt(widthCol),
-                        height = cursor.getInt(heightCol),
+                        width = rawWidth,
+                        height = rawHeight,
                         sizeBytes = cursor.getLong(sizeCol),
                         isVideo = isVideo,
                         durationMs = if (durationCol >= 0) cursor.getLong(durationCol) else 0L,

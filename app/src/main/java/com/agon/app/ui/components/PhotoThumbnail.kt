@@ -2,10 +2,13 @@ package com.agon.app.ui.components
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,19 +37,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.size.Scale
 import coil3.size.Size
 import coil3.video.VideoFrameDecoder
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import com.agon.app.data.MediaDimensionsCache
 import com.agon.app.data.Photo
 import com.agon.app.data.formatDuration
+import com.agon.app.data.knownAspectRatio
+import com.agon.app.data.resolveMediaAspectRatio
 import com.agon.app.ui.motion.MotionTokens
+import kotlin.math.roundToInt
 
 fun mediaImageRequest(
     context: Context,
@@ -53,14 +61,53 @@ fun mediaImageRequest(
     isVideo: Boolean,
     sizePx: Int,
 ): ImageRequest {
+    return mediaImageRequest(
+        context = context,
+        uri = uri,
+        isVideo = isVideo,
+        targetWidthPx = sizePx,
+        targetHeightPx = sizePx,
+        preserveAspect = false,
+    )
+}
+
+fun mediaImageRequest(
+    context: Context,
+    uri: Uri,
+    isVideo: Boolean,
+    targetWidthPx: Int,
+    targetHeightPx: Int,
+    preserveAspect: Boolean,
+): ImageRequest {
+    val safeW = targetWidthPx.coerceIn(64, 1600)
+    val safeH = targetHeightPx.coerceIn(64, 2200)
     val builder = ImageRequest.Builder(context)
         .data(uri)
-        .size(Size(sizePx, sizePx))
+        .size(Size(safeW, safeH))
+        .scale(if (preserveAspect) Scale.FIT else Scale.FILL)
         .crossfade(false)
     if (isVideo) {
         builder.decoderFactory(VideoFrameDecoder.Factory())
     }
     return builder.build()
+}
+
+private fun computeDecodeDimensions(
+    columnWidthPx: Int,
+    aspectRatio: Float?,
+    keepAspectRatio: Boolean,
+): Pair<Int, Int> {
+    val baseW = columnWidthPx.coerceIn(240, 1200)
+    if (!keepAspectRatio || aspectRatio == null || !aspectRatio.isFinite() || aspectRatio <= 0f) {
+        return baseW to baseW
+    }
+    val rawH = (baseW / aspectRatio).roundToInt().coerceAtLeast(48)
+    if (rawH > 2200) {
+        val scale = 2200f / rawH.toFloat()
+        val adjustedW = (baseW * scale).roundToInt().coerceAtLeast(64)
+        return adjustedW to 2200
+    }
+    return baseW to rawH
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -77,7 +124,8 @@ fun PhotoThumbnail(
     keepAspectRatio: Boolean = true,
     showDate: Boolean = false,
     onContextAction: ((PhotoAction) -> Unit)? = null,
-    cornerRadius: androidx.compose.ui.unit.Dp = 8.dp,
+    cornerRadius: Dp = 8.dp,
+    columnWidthPx: Int = 480,
 ) {
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
@@ -92,15 +140,56 @@ fun PhotoThumbnail(
         animationSpec = MotionTokens.bouncySpring(),
         label = "thumb-scale",
     )
-    val ratio = if (keepAspectRatio && photo.width > 0 && photo.height > 0) {
-        (photo.width.toFloat() / photo.height.toFloat()).coerceIn(0.62f, 1.75f)
-    } else {
-        1f
+
+    val immediateRatio = remember(photo.key, photo.width, photo.height, keepAspectRatio) {
+        if (keepAspectRatio) photo.knownAspectRatio() else 1f
     }
+    var intrinsicFallbackRatio by remember(photo.key) { mutableStateOf<Float?>(null) }
+
+    val resolvedRatio by produceState<Float?>(
+        initialValue = immediateRatio,
+        key1 = photo.key,
+        key2 = keepAspectRatio,
+        key3 = immediateRatio,
+    ) {
+        value = if (!keepAspectRatio) {
+            1f
+        } else {
+            immediateRatio ?: resolveMediaAspectRatio(context, photo)
+        }
+    }
+
+    val effectiveRatio = if (!keepAspectRatio) {
+        1f
+    } else {
+        val candidate = resolvedRatio ?: intrinsicFallbackRatio
+        if (candidate != null && candidate.isFinite() && candidate > 0f) candidate else 1f
+    }
+
+    val (decodeW, decodeH) = remember(columnWidthPx, resolvedRatio, intrinsicFallbackRatio, keepAspectRatio) {
+        computeDecodeDimensions(
+            columnWidthPx = columnWidthPx,
+            aspectRatio = if (keepAspectRatio) (resolvedRatio ?: intrinsicFallbackRatio) else 1f,
+            keepAspectRatio = keepAspectRatio,
+        )
+    }
+
+    val imageRequest = remember(photo.key, photo.uri, photo.isVideo, decodeW, decodeH, keepAspectRatio) {
+        mediaImageRequest(
+            context = context,
+            uri = photo.uri,
+            isVideo = photo.isVideo,
+            targetWidthPx = decodeW,
+            targetHeightPx = decodeH,
+            preserveAspect = keepAspectRatio,
+        )
+    }
+
     Box(
         modifier = modifier
+            .testTag("photo_tile_${photo.key}")
             .fillMaxWidth()
-            .aspectRatio(ratio)
+            .aspectRatio(effectiveRatio)
             .graphicsLayer {
                 scaleX = tileScale
                 scaleY = tileScale
@@ -127,7 +216,7 @@ fun PhotoThumbnail(
             )
         }
         AsyncImage(
-            model = mediaImageRequest(context, photo.uri, photo.isVideo, 320),
+            model = imageRequest,
             contentDescription = contentDescription
                 ?: if (photo.isVideo) {
                     photo.name.ifBlank { "Video" }
@@ -135,6 +224,18 @@ fun PhotoThumbnail(
                     photo.name.ifBlank { "Photo" }
                 },
             contentScale = if (keepAspectRatio) ContentScale.Fit else ContentScale.Crop,
+            onSuccess = { successState ->
+                if (keepAspectRatio && resolvedRatio == null) {
+                    val intrinsic = successState.painter.intrinsicSize
+                    if (intrinsic.width > 0f && intrinsic.height > 0f) {
+                        val r = intrinsic.width / intrinsic.height
+                        if (r.isFinite() && r > 0f) {
+                            MediaDimensionsCache.put(photo.key, r)
+                            intrinsicFallbackRatio = r
+                        }
+                    }
+                }
+            },
             modifier = Modifier.fillMaxSize(),
         )
         if (photo.isVideo) {

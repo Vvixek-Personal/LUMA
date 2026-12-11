@@ -277,12 +277,13 @@ fun SettingsScreen(viewModel: GalleryViewModel) {
             )
             SettingsSwitch(
                 title = "Original aspect ratio",
-                body = "Keep each photo’s genuine proportions instead of cropping to a square.",
+                body = "Show photos and videos in a staggered masonry gallery using their full natural proportions instead of uniform squares.",
                 checked = aspect,
                 onCheckedChange = {
                     haptics.tick()
                     viewModel.setKeepAspectRatio(it)
                 },
+                testTag = "original_aspect_ratio_switch",
             )
             SettingsSwitch(
                 title = "Dates on thumbnails",

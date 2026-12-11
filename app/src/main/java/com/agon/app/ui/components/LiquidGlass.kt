@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
@@ -46,6 +47,7 @@ import com.agon.app.ui.motion.pressScale
 import com.agon.app.ui.theme.ShapeFull
 import com.agon.app.ui.theme.ShapeLarge
 import com.agon.app.ui.theme.ThemePalette
+import com.agon.app.ui.theme.lumaColors
 
 @Composable
 fun Modifier.liquidGlass(
@@ -57,24 +59,27 @@ fun Modifier.liquidGlass(
     accentHighlight: Boolean = false,
 ): Modifier {
     val scheme = MaterialTheme.colorScheme
+    val luma = MaterialTheme.lumaColors
     val isDark = scheme.background.luminance() < 0.5f
-    val resolvedAlpha = alpha ?: if (isDark) 0.72f else 0.78f
+    val isAmoled = isDark && scheme.background == Color.Black
+    val baseTint = if (isAmoled) lerp(tint, luma.glassFill, 0.50f) else tint
+    val resolvedAlpha = alpha ?: if (isDark) 0.78f else 0.84f
     val topSheen = if (isDark) {
-        Color.White.copy(alpha = if (accentHighlight) 0.14f else 0.08f)
+        Color.White.copy(alpha = if (accentHighlight) 0.13f else 0.08f)
     } else {
-        Color.White.copy(alpha = if (accentHighlight) 0.62f else 0.48f)
+        Color.White.copy(alpha = if (accentHighlight) 0.56f else 0.44f)
     }
-    val bottomTint = tint.copy(alpha = resolvedAlpha)
+    val bottomTint = baseTint.copy(alpha = resolvedAlpha)
     val rimStart = if (accentHighlight) {
-        scheme.primary.copy(alpha = if (isDark) 0.65f else 0.55f)
+        scheme.primary.copy(alpha = if (isDark) 0.62f else 0.52f)
     } else {
-        Color.White.copy(alpha = if (isDark) 0.34f else 0.85f)
+        Color.White.copy(alpha = if (isDark) 0.30f else 0.80f)
     }
-    val rimMid = Color.White.copy(alpha = if (isDark) 0.10f else 0.30f)
+    val rimMid = luma.glassHighlight.copy(alpha = if (isDark) 0.12f else 0.32f)
     val rimEnd = if (accentHighlight) {
         scheme.tertiary.copy(alpha = 0.28f)
     } else {
-        scheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.45f)
+        scheme.outlineVariant.copy(alpha = if (isDark) 0.36f else 0.50f)
     }
 
     return this
@@ -83,8 +88,8 @@ fun Modifier.liquidGlass(
                 Modifier.shadow(
                     elevation = shadowElevation,
                     shape = shape,
-                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.5f else 0.14f),
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.6f else 0.18f),
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.38f else 0.15f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.46f else 0.18f),
                 )
             } else {
                 Modifier
@@ -94,7 +99,7 @@ fun Modifier.liquidGlass(
         .background(
             Brush.verticalGradient(
                 colors = listOf(
-                    tint.copy(alpha = (resolvedAlpha + 0.08f).coerceAtMost(0.95f)),
+                    baseTint.copy(alpha = (resolvedAlpha + 0.07f).coerceAtMost(0.95f)),
                     bottomTint,
                 ),
             ),

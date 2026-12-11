@@ -301,13 +301,11 @@ fun LumaApp(viewModel: GalleryViewModel = viewModel()) {
                 scaleOut(targetScale = 0.94f, animationSpec = MotionTokens.sharedElementSpring()),
         ) {
             viewerSession?.let { session ->
-                LumaStudioTheme {
-                    PhotoViewerScreen(
-                        session = session,
-                        viewModel = viewModel,
-                        onBack = { viewModel.closeViewer() },
-                    )
-                }
+                PhotoViewerScreen(
+                    session = session,
+                    viewModel = viewModel,
+                    onBack = { viewModel.closeViewer() },
+                )
             }
         }
 
