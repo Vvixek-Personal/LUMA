@@ -132,9 +132,22 @@ object ImageProcessor {
         recipe: EditRecipe,
         applyCrop: Boolean = true,
         includeOverlays: Boolean = true,
+        context: Context? = null,
     ): Bitmap {
+        // 0. Optional non-destructive AI result base image (only when present on disk)
+        val aiBase = recipe.aiResultPath?.let { path ->
+            runCatching {
+                val f = java.io.File(path)
+                if (f.exists()) BitmapFactory.decodeFile(path) else null
+            }.getOrNull()
+        }
+        val effectiveSource = aiBase ?: source
+
         // 1. Geometry: rotate, flip, straighten, and crop
-        var working = applyGeometry(source, recipe.geometry, applyCrop)
+        var working = applyGeometry(effectiveSource, recipe.geometry, applyCrop)
+        if (aiBase != null && working !== aiBase) {
+            aiBase.recycle()
+        }
 
         // 2. Retouch local strokes (spot heal / blemish / object erase / red eye)
         if (recipe.retouchStrokes.isNotEmpty()) {
@@ -218,7 +231,7 @@ object ImageProcessor {
             working = mutable
             val canvas = Canvas(working)
             recipe.stickerLayers.forEach { drawStickerOnCanvas(canvas, working.width.toFloat(), working.height.toFloat(), it) }
-            recipe.textLayers.forEach { drawTextOnCanvas(canvas, working.width.toFloat(), working.height.toFloat(), it) }
+            recipe.textLayers.forEach { drawTextOnCanvas(context, canvas, working.width.toFloat(), working.height.toFloat(), it) }
         }
 
         // 9. Frame border
@@ -864,93 +877,182 @@ object ImageProcessor {
         }
     }
 
-    private fun drawTextOnCanvas(canvas: Canvas, w: Float, h: Float, layer: TextLayer) {
-        if (layer.text.isBlank()) return
+    private fun drawTextOnCanvas(
+        context: Context?,
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        layer: TextLayer,
+    ) {
+        val displayText = EditorFonts.applyTransform(layer.text, layer.textTransform)
+        if (displayText.isBlank()) return
         val cx = layer.normX * w
         val cy = layer.normY * h
         val textSizePx = w * (layer.fontSizeSp / 360f) * layer.scale
-        val typeface = resolveTypeface(layer.font, layer.bold, layer.italic)
-        val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = textSizePx
-            color = layer.colorArgb
-            this.typeface = typeface
-            if (layer.hasShadow) {
-                setShadowLayer(textSizePx * 0.14f, 0f, textSizePx * 0.06f, Color.argb(175, 0, 0, 0))
+        val typeface = resolveTypeface(context, layer.font)
+        val mainColor = EditorFonts.argbWithAlpha(layer.colorArgb, layer.opacity)
+        val effectColor = EditorFonts.argbWithAlpha(layer.effectColorArgb, (layer.effectIntensity * layer.opacity).coerceIn(0f, 1f))
+        val isBoldish = layer.weight == TextWeightOption.Bold || layer.weight == TextWeightOption.SemiBold
+
+        fun makeTextPaint(fillColor: Int = mainColor, strokeMode: Boolean = false, strokeW: Float = 0f): TextPaint =
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = textSizePx
+                color = fillColor
+                this.typeface = typeface
+                isFakeBoldText = isBoldish
+                textSkewX = if (layer.italic) -0.22f else 0f
+                isUnderlineText = layer.underline
+                letterSpacing = layer.letterSpacingEm
+                if (strokeMode) {
+                    style = Paint.Style.STROKE
+                    strokeWidth = strokeW.coerceAtLeast(1.5f)
+                    strokeJoin = Paint.Join.ROUND
+                    strokeCap = Paint.Cap.ROUND
+                }
             }
-        }
-        val maxWidth = (w * 0.82f).roundToInt().coerceAtLeast(64)
+
+        val maxWidth = (w * 0.86f).roundToInt().coerceAtLeast(64)
         val alignment = when (layer.align) {
             TextAlignOption.Left -> Layout.Alignment.ALIGN_NORMAL
             TextAlignOption.Center -> Layout.Alignment.ALIGN_CENTER
             TextAlignOption.Right -> Layout.Alignment.ALIGN_OPPOSITE
         }
-        val layout = StaticLayout.Builder.obtain(layer.text, 0, layer.text.length, textPaint, maxWidth)
-            .setAlignment(alignment)
-            .setIncludePad(false)
-            .build()
+
+        fun buildLayout(paint: TextPaint): StaticLayout =
+            StaticLayout.Builder.obtain(displayText, 0, displayText.length, paint, maxWidth)
+                .setAlignment(alignment)
+                .setLineSpacing(0f, layer.lineHeightMultiplier.coerceIn(0.85f, 2.2f))
+                .setIncludePad(false)
+                .build()
+
+        val basePaint = makeTextPaint()
+        val measureLayout = buildLayout(basePaint)
 
         var contentW = 0f
-        for (line in 0 until layout.lineCount) {
-            contentW = max(contentW, layout.getLineWidth(line))
+        for (line in 0 until measureLayout.lineCount) {
+            contentW = max(contentW, measureLayout.getLineWidth(line))
         }
-        val contentH = layout.height.toFloat()
+        val contentH = measureLayout.height.toFloat()
 
         canvas.save()
         canvas.translate(cx, cy)
         canvas.rotate(layer.rotationDeg)
 
-        if (layer.bgStyle != TextBgStyle.None) {
-            val padX = textSizePx * 0.48f
-            val padY = textSizePx * 0.28f
-            val radius = if (layer.bgStyle == TextBgStyle.Pill) (contentH + padY * 2f) / 2f else textSizePx * 0.25f
-            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = layer.bgColorArgb
-            }
-            canvas.drawRoundRect(
-                RectF(
-                    -contentW / 2f - padX,
-                    -contentH / 2f - padY,
-                    contentW / 2f + padX,
-                    contentH / 2f + padY,
-                ),
-                radius,
-                radius,
-                bgPaint,
+        // Background box/pill (from either explicit bgStyle or Background effect)
+        val showBg = layer.bgStyle != TextBgStyle.None || layer.effect == TextEffectType.Background
+        if (showBg) {
+            val padScale = 0.24f + layer.bgPadding.coerceIn(0f, 1f) * 0.65f
+            val padX = textSizePx * padScale
+            val padY = textSizePx * padScale * 0.56f
+            val bgRect = RectF(
+                -contentW / 2f - padX,
+                -contentH / 2f - padY,
+                contentW / 2f + padX,
+                contentH / 2f + padY,
             )
+            val maxR = min(bgRect.width(), bgRect.height()) * 0.5f
+            val radius = if (layer.bgStyle == TextBgStyle.Pill) {
+                maxR
+            } else {
+                maxR * layer.bgCornerRadius.coerceIn(0f, 1f)
+            }
+            val bgAlpha = (layer.bgOpacity * layer.opacity).coerceIn(0f, 1f)
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = EditorFonts.argbWithAlpha(layer.bgColorArgb, bgAlpha)
+            }
+            canvas.drawRoundRect(bgRect, radius, radius, bgPaint)
         }
 
+        // Translate to layout top-left matching StaticLayout alignment box
         canvas.translate(-maxWidth / 2f, -contentH / 2f)
-        if (layer.hasOutline) {
-            val strokePaint = TextPaint(textPaint).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = (textSizePx * 0.08f).coerceAtLeast(2f)
-                color = if (Color.luminance(layer.colorArgb) > 0.5f) Color.BLACK else Color.WHITE
-                clearShadowLayer()
+
+        val offMag = textSizePx * 0.14f * (0.25f + layer.effectIntensity * 0.9f)
+        val ox = layer.shadowOffsetX * offMag
+        val oy = layer.shadowOffsetY * offMag
+        val blurPx = (textSizePx * (0.04f + layer.shadowBlur * 0.36f)).coerceAtLeast(1f)
+        val strokeW = (textSizePx * (0.03f + layer.outlineThickness * 0.10f)).coerceAtLeast(1.8f)
+
+        when (layer.effect) {
+            TextEffectType.None, TextEffectType.Background -> {
+                measureLayout.draw(canvas)
             }
-            val outlineLayout = StaticLayout.Builder.obtain(layer.text, 0, layer.text.length, strokePaint, maxWidth)
-                .setAlignment(alignment)
-                .setIncludePad(false)
-                .build()
-            outlineLayout.draw(canvas)
+            TextEffectType.Shadow -> {
+                val p = makeTextPaint(fillColor = mainColor).apply {
+                    setShadowLayer(
+                        blurPx,
+                        if (abs(ox) < 0.01f) textSizePx * 0.035f else ox,
+                        if (abs(oy) < 0.01f) textSizePx * 0.06f else oy,
+                        effectColor,
+                    )
+                }
+                buildLayout(p).draw(canvas)
+            }
+            TextEffectType.Lift -> {
+                val p = makeTextPaint(fillColor = mainColor).apply {
+                    setShadowLayer(
+                        blurPx * 1.45f,
+                        0f,
+                        textSizePx * 0.04f,
+                        EditorFonts.argbWithAlpha(0xFF000000.toInt(), (0.45f + layer.effectIntensity * 0.45f) * layer.opacity),
+                    )
+                }
+                buildLayout(p).draw(canvas)
+            }
+            TextEffectType.Hollow -> {
+                val strokePaint = makeTextPaint(fillColor = mainColor, strokeMode = true, strokeW = strokeW)
+                buildLayout(strokePaint).draw(canvas)
+            }
+            TextEffectType.Splice -> {
+                val shadowPaint = makeTextPaint(fillColor = effectColor)
+                canvas.save()
+                canvas.translate(textSizePx * 0.06f + ox * 0.4f, textSizePx * 0.06f + oy * 0.4f)
+                buildLayout(shadowPaint).draw(canvas)
+                canvas.restore()
+                val strokePaint = makeTextPaint(fillColor = mainColor, strokeMode = true, strokeW = strokeW)
+                buildLayout(strokePaint).draw(canvas)
+            }
+            TextEffectType.Echo -> {
+                val stepX = (if (abs(ox) < 0.01f) textSizePx * 0.065f else ox * 0.65f)
+                val stepY = (if (abs(oy) < 0.01f) textSizePx * 0.055f else oy * 0.65f)
+                val echo2 = makeTextPaint(fillColor = EditorFonts.argbWithAlpha(layer.colorArgb, layer.opacity * 0.28f * layer.effectIntensity))
+                canvas.save(); canvas.translate(stepX * 2f, stepY * 2f); buildLayout(echo2).draw(canvas); canvas.restore()
+                val echo1 = makeTextPaint(fillColor = EditorFonts.argbWithAlpha(layer.colorArgb, layer.opacity * 0.52f * layer.effectIntensity))
+                canvas.save(); canvas.translate(stepX, stepY); buildLayout(echo1).draw(canvas); canvas.restore()
+                measureLayout.draw(canvas)
+            }
+            TextEffectType.Glitch -> {
+                val shift = textSizePx * (0.03f + layer.effectIntensity * 0.06f)
+                val cyanPaint = makeTextPaint(fillColor = EditorFonts.argbWithAlpha(0xFF00F0FF.toInt(), layer.opacity * 0.88f))
+                val magentaPaint = makeTextPaint(fillColor = EditorFonts.argbWithAlpha(0xFFFF00A8.toInt(), layer.opacity * 0.88f))
+                canvas.save(); canvas.translate(-shift, 0f); buildLayout(cyanPaint).draw(canvas); canvas.restore()
+                canvas.save(); canvas.translate(shift, 0f); buildLayout(magentaPaint).draw(canvas); canvas.restore()
+                measureLayout.draw(canvas)
+            }
+            TextEffectType.Neon -> {
+                val glowColor = if (layer.effectColorArgb == 0xFF000000.toInt()) layer.colorArgb else layer.effectColorArgb
+                val outerGlow = makeTextPaint(fillColor = EditorFonts.argbWithAlpha(glowColor, layer.opacity * 0.85f)).apply {
+                    setShadowLayer(blurPx * 2.1f, 0f, 0f, EditorFonts.argbWithAlpha(glowColor, layer.opacity * 0.95f))
+                }
+                buildLayout(outerGlow).draw(canvas)
+                val corePaint = makeTextPaint(fillColor = EditorFonts.argbWithAlpha(0xFFFFFFFF.toInt(), layer.opacity)).apply {
+                    setShadowLayer(blurPx * 0.9f, 0f, 0f, EditorFonts.argbWithAlpha(glowColor, layer.opacity))
+                }
+                buildLayout(corePaint).draw(canvas)
+            }
         }
-        layout.draw(canvas)
         canvas.restore()
     }
 
-    private fun resolveTypeface(font: TextFontOption, bold: Boolean, italic: Boolean): Typeface {
-        val style = when {
-            bold && italic -> Typeface.BOLD_ITALIC
-            bold -> Typeface.BOLD
-            italic -> Typeface.ITALIC
-            else -> Typeface.NORMAL
+    private fun resolveTypeface(context: Context?, font: TextFontOption): Typeface {
+        if (context != null) return EditorFonts.androidTypeface(context, font)
+        return when (font) {
+            TextFontOption.PlayfairDisplay,
+            TextFontOption.Lora,
+            TextFontOption.DMSerifDisplay,
+            -> Typeface.SERIF
+            TextFontOption.JetBrainsMono -> Typeface.MONOSPACE
+            else -> Typeface.SANS_SERIF
         }
-        val base = when (font) {
-            TextFontOption.Sans -> Typeface.SANS_SERIF
-            TextFontOption.Serif -> Typeface.SERIF
-            TextFontOption.Mono -> Typeface.MONOSPACE
-            TextFontOption.Display -> Typeface.DEFAULT_BOLD
-        }
-        return Typeface.create(base, style)
     }
 
     private fun applyFrame(src: Bitmap, frame: FrameEdit): Bitmap {
@@ -1051,6 +1153,7 @@ object ImageProcessor {
                     recipe = recipe,
                     applyCrop = true,
                     includeOverlays = true,
+                    context = context,
                 )
             } finally {
                 source.recycle()

@@ -23,10 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.RotateLeft
 import androidx.compose.material.icons.automirrored.outlined.RotateRight
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Flip
+import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -65,23 +63,10 @@ private val PaletteColors = listOf(
     0xFFFF85C0.toInt(),
 )
 
-private val BuiltinEmojis = listOf(
-    "✨", "☀️", "🌿", "🌊", "📸", "🎞️", "🖤", "🤍", "🔥", "💫", "🌸", "🦋", "🏔️", "🌙",
-)
-
-private val BuiltinShapes = listOf(
-    "circle" to "Circle",
-    "ring" to "Ring",
-    "star" to "Star",
-    "spark" to "Spark",
-    "heart" to "Heart",
-    "badge" to "Pill",
-)
-
 @Composable
 fun CropToolPanel(
     geometry: GeometryEdit,
-    sourceAspect: Float,
+    draftCropRect: CropRect,
     onRotateLeft: () -> Unit,
     onRotateRight: () -> Unit,
     onFlipH: () -> Unit,
@@ -89,14 +74,63 @@ fun CropToolPanel(
     onSelectAspect: (CropAspectRatio) -> Unit,
     onStraightenLive: (Float) -> Unit,
     onStraightenCommit: () -> Unit,
-    onResetGeometry: () -> Unit,
+    onCancelCrop: () -> Unit,
+    onResetCrop: () -> Unit,
+    onApplyCrop: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 4.dp, bottom = 4.dp),
     ) {
-        // Straighten slider + Reset
+        // Staged Cancel / Reset / Apply bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "Cancel",
+                color = StudioMuted,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onCancelCrop)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .testTag("crop_cancel_button"),
+            )
+            Text(
+                text = "Reset",
+                color = if (!geometry.isDefault() || !draftCropRect.isFull) Color(0xFFA8C7FA) else StudioMuted,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onResetCrop)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .testTag("crop_reset_button"),
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.White)
+                    .clickable(onClick = onApplyCrop)
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .testTag("crop_apply_button"),
+            ) {
+                Text(
+                    text = "Apply",
+                    color = Color(0xFF101114),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+
+        // Straighten slider
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -117,16 +151,6 @@ fun CropToolPanel(
                 onValueChangeFinished = onStraightenCommit,
                 modifier = Modifier.weight(1f),
             )
-            if (!geometry.isDefault()) {
-                Text(
-                    text = "Reset",
-                    color = Color(0xFFA8C7FA),
-                    fontSize = 11.5.sp,
-                    modifier = Modifier
-                        .clickable(onClick = onResetGeometry)
-                        .padding(4.dp),
-                )
-            }
         }
 
         // Transform buttons (Rotate L/R, Flip H/V)
@@ -162,7 +186,7 @@ fun CropToolPanel(
             )
         }
 
-        // Aspect ratios
+        // Aspect ratios (includes 21:9)
         LazyRow(
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -193,257 +217,42 @@ fun fitCropRectToAspect(targetAspect: Float?, imageAspect: Float): CropRect {
 }
 
 @Composable
-fun StickersToolPanel(
-    selectedSticker: StickerLayer?,
-    onAddEmoji: (String) -> Unit,
-    onAddShape: (String, Int) -> Unit,
-    onUpdateSelectedLive: (StickerLayer) -> Unit,
-    onUpdateSelectedCommit: (StickerLayer) -> Unit,
-    onDeleteSelected: () -> Unit,
-) {
-    var shapeTint by remember { mutableStateOf(PaletteColors[0]) }
-
+fun StickersComingSoonPanel() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .testTag("stickers_coming_soon_panel"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (selectedSticker != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("Size", color = StudioMuted, fontSize = 11.sp)
-                StudioSlider(
-                    value = selectedSticker.scale,
-                    valueRange = 0.4f..2.8f,
-                    onValueChange = { onUpdateSelectedLive(selectedSticker.copy(scale = it)) },
-                    onValueChangeFinished = { onUpdateSelectedCommit(selectedSticker) },
-                    modifier = Modifier.weight(1f),
-                )
-                Text("Angle", color = StudioMuted, fontSize = 11.sp)
-                StudioSlider(
-                    value = selectedSticker.rotationDeg,
-                    valueRange = -180f..180f,
-                    onValueChange = { onUpdateSelectedLive(selectedSticker.copy(rotationDeg = it)) },
-                    onValueChangeFinished = { onUpdateSelectedCommit(selectedSticker) },
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = Icons.Outlined.DeleteOutline,
-                    contentDescription = "Delete sticker",
-                    tint = Color(0xFFFF7A7A),
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clickable(onClick = onDeleteSelected),
-                )
-            }
-        }
-
-        // Shapes + Color Dots
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(StudioTile)
+                .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
         ) {
-            items(BuiltinShapes) { (id, label) ->
-                StudioChip(
-                    label = label,
-                    selected = false,
-                    onClick = { onAddShape(id, shapeTint) },
-                )
-            }
-            items(PaletteColors) { argb ->
-                val active = shapeTint == argb
-                ColorDot(
-                    color = Color(argb),
-                    selected = active,
-                    onClick = {
-                        shapeTint = argb
-                        if (selectedSticker != null && selectedSticker.kind == StickerKind.Shape) {
-                            onUpdateSelectedCommit(selectedSticker.copy(tintArgb = argb))
-                        }
-                    },
-                )
-            }
+            Icon(
+                imageVector = Icons.Outlined.Style,
+                contentDescription = null,
+                tint = Color(0xFFB5BAC5),
+                modifier = Modifier.size(20.dp),
+            )
         }
-
-        // Emoji row
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(BuiltinEmojis) { emoji ->
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(StudioTile)
-                        .clickable { onAddEmoji(emoji) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(emoji, fontSize = 19.sp)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun TextToolPanel(
-    selectedText: TextLayer?,
-    onAddTextClick: () -> Unit,
-    onEditTextClick: (TextLayer) -> Unit,
-    onUpdateSelectedLive: (TextLayer) -> Unit,
-    onUpdateSelectedCommit: (TextLayer) -> Unit,
-    onDeleteSelected: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 4.dp),
-    ) {
-        if (selectedText == null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "Tap a text layer to style, drag, pinch or rotate",
-                    color = StudioMuted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(10.dp))
-                StudioActionPill(
-                    icon = Icons.Outlined.Add,
-                    label = "Add text",
-                    active = true,
-                    onClick = onAddTextClick,
-                )
-            }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                StudioActionPill(
-                    icon = Icons.Outlined.Add,
-                    label = "New",
-                    onClick = onAddTextClick,
-                )
-                StudioActionPill(
-                    icon = Icons.Outlined.Edit,
-                    label = "Edit",
-                    onClick = { onEditTextClick(selectedText) },
-                )
-                StudioSlider(
-                    value = selectedText.fontSizeSp,
-                    valueRange = 14f..56f,
-                    onValueChange = { onUpdateSelectedLive(selectedText.copy(fontSizeSp = it)) },
-                    onValueChangeFinished = { onUpdateSelectedCommit(selectedText) },
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = Icons.Outlined.DeleteOutline,
-                    contentDescription = "Delete text",
-                    tint = Color(0xFFFF7A7A),
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clickable(onClick = onDeleteSelected),
-                )
-            }
-
-            // Font + Styles + Background + Align
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items(TextFontOption.entries) { font ->
-                    StudioChip(
-                        label = font.label,
-                        selected = selectedText.font == font,
-                        onClick = { onUpdateSelectedCommit(selectedText.copy(font = font)) },
-                    )
-                }
-                item {
-                    StudioChip(
-                        label = "Bold",
-                        selected = selectedText.bold,
-                        onClick = { onUpdateSelectedCommit(selectedText.copy(bold = !selectedText.bold)) },
-                    )
-                }
-                item {
-                    StudioChip(
-                        label = "Italic",
-                        selected = selectedText.italic,
-                        onClick = { onUpdateSelectedCommit(selectedText.copy(italic = !selectedText.italic)) },
-                    )
-                }
-                item {
-                    StudioChip(
-                        label = "Outline",
-                        selected = selectedText.hasOutline,
-                        onClick = { onUpdateSelectedCommit(selectedText.copy(hasOutline = !selectedText.hasOutline)) },
-                    )
-                }
-                item {
-                    StudioChip(
-                        label = "Shadow",
-                        selected = selectedText.hasShadow,
-                        onClick = { onUpdateSelectedCommit(selectedText.copy(hasShadow = !selectedText.hasShadow)) },
-                    )
-                }
-                item {
-                    val nextBg = when (selectedText.bgStyle) {
-                        TextBgStyle.None -> TextBgStyle.Pill
-                        TextBgStyle.Pill -> TextBgStyle.TranslucentBox
-                        TextBgStyle.TranslucentBox -> TextBgStyle.None
-                    }
-                    StudioChip(
-                        label = "Bg: ${selectedText.bgStyle.label}",
-                        selected = selectedText.bgStyle != TextBgStyle.None,
-                        onClick = { onUpdateSelectedCommit(selectedText.copy(bgStyle = nextBg)) },
-                    )
-                }
-                item {
-                    val nextAlign = when (selectedText.align) {
-                        TextAlignOption.Left -> TextAlignOption.Center
-                        TextAlignOption.Center -> TextAlignOption.Right
-                        TextAlignOption.Right -> TextAlignOption.Left
-                    }
-                    StudioChip(
-                        label = selectedText.align.label,
-                        selected = false,
-                        onClick = { onUpdateSelectedCommit(selectedText.copy(align = nextAlign)) },
-                    )
-                }
-            }
-
-            // Color dots
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(PaletteColors) { argb ->
-                    ColorDot(
-                        color = Color(argb),
-                        selected = selectedText.colorArgb == argb,
-                        onClick = { onUpdateSelectedCommit(selectedText.copy(colorArgb = argb)) },
-                    )
-                }
-            }
-        }
+        Text(
+            text = "Stickers · Coming Soon",
+            color = Color.White,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = "Curated vector stickers and brand packs are planned for an upcoming update.",
+            color = StudioMuted,
+            fontSize = 11.5.sp,
+            maxLines = 2,
+        )
     }
 }
 

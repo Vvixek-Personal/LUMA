@@ -25,17 +25,22 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -496,83 +501,252 @@ fun RetouchToolPanel(
 
 @Composable
 fun LumiAiToolPanel(
-    isBusy: Boolean,
-    lastSummary: String?,
+    promptText: String,
+    processingState: LumiAiProcessingState,
+    providerConfigured: Boolean,
+    providerName: String,
+    isComparingAi: Boolean,
+    onPromptChange: (String) -> Unit,
     onRunFeature: (LumiAiCapability) -> Unit,
+    onCancelProcessing: () -> Unit,
+    onCompareToggle: () -> Unit,
+    onApplyResult: () -> Unit,
+    onDiscardResult: () -> Unit,
+    onRetryLast: () -> Unit,
     onJumpToManualRetouch: () -> Unit,
 ) {
+    val isBusy = processingState is LumiAiProcessingState.Waiting ||
+        processingState is LumiAiProcessingState.PreparingImage ||
+        processingState is LumiAiProcessingState.Uploading ||
+        processingState is LumiAiProcessingState.Processing ||
+        processingState is LumiAiProcessingState.DownloadingResult
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 6.dp),
+            .padding(top = 4.dp, bottom = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        // Provider honesty banner
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 2.dp),
+                .padding(horizontal = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                 Text(
-                    text = if (isBusy) "Analyzing image histogram…" else "On-device studio intelligence",
+                    text = if (providerConfigured) providerName else "Local analysis ready · Cloud API unconfigured",
                     color = Color.White,
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (isBusy) {
+                Text(
+                    text = "Cancel",
+                    color = Color(0xFFFF7A7A),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clickable(onClick = onCancelProcessing)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
         }
-        if (!lastSummary.isNullOrBlank()) {
-            Text(
-                text = lastSummary,
-                color = Color(0xFFA8C7FA),
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+
+        // Honest processing progress / result / error status bar
+        when (val st = processingState) {
+            LumiAiProcessingState.Idle -> Unit
+            is LumiAiProcessingState.Waiting -> AiStatusBar("Waiting…", indeterminate = true)
+            is LumiAiProcessingState.PreparingImage -> AiStatusBar("Preparing image…", indeterminate = true)
+            is LumiAiProcessingState.Uploading -> AiStatusBar("Uploading to provider…", progress = st.progress, indeterminate = st.progress == null)
+            is LumiAiProcessingState.Processing -> AiStatusBar(st.detail, indeterminate = true)
+            is LumiAiProcessingState.DownloadingResult -> AiStatusBar("Downloading result…", indeterminate = true)
+            is LumiAiProcessingState.Cancelled -> {
+                Text(
+                    text = "Cancelled.",
+                    color = StudioMuted,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                )
+            }
+            is LumiAiProcessingState.Failed -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF28191C))
+                        .border(0.7.dp, Color(0x55FF7A7A), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = st.message,
+                        color = Color(0xFFFFB4B4),
+                        fontSize = 11.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!st.isConfigurationIssue) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Retry",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable(onClick = onRetryLast),
+                        )
+                    }
+                }
+            }
+            is LumiAiProcessingState.Completed -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF1A222B))
+                        .border(0.7.dp, Color(0x44A8C7FA), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = st.summary,
+                        color = Color(0xFFA8C7FA),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (st.savedResultPath != null || st.adjustmentReport != null) {
+                        Text(
+                            text = if (isComparingAi) "Result" else "Compare",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            modifier = Modifier.clickable(onClick = onCompareToggle),
+                        )
+                        Text(
+                            text = "Discard",
+                            color = Color(0xFFFF8F8F),
+                            fontSize = 11.sp,
+                            modifier = Modifier.clickable(onClick = onDiscardResult),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(Color.White)
+                                .clickable(onClick = onApplyResult)
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                        ) {
+                            Text("Apply", color = Color(0xFF101114), fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Natural-language prompt input for prompt-guided remote actions
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(StudioTile)
+                .border(0.7.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicTextField(
+                value = promptText,
+                onValueChange = onPromptChange,
+                singleLine = true,
+                cursorBrush = SolidColor(Color.White),
+                textStyle = TextStyle(color = Color.White, fontSize = 12.sp),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("lumiai_prompt_input"),
+                decorationBox = { inner ->
+                    if (promptText.isEmpty()) {
+                        Text(
+                            text = "Describe an AI edit (used with configured API provider)…",
+                            color = StudioMuted,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    inner()
+                },
             )
         }
-        Spacer(Modifier.height(4.dp))
+
+        // Capability cards (honest Local vs API badges)
         LazyRow(
             contentPadding = PaddingValues(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(LumiAiEngine.capabilities, key = { it.id }) { cap ->
-                val bg = if (cap.isSupportedOnDevice) Color(0xFF1E222B) else Color(0xFF141519)
-                val border = if (cap.isSupportedOnDevice) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f)
+                val isLocal = cap.isLocalOnDevice
+                val canRun = isLocal || providerConfigured
+                val bg = if (canRun) Color(0xFF1E222B) else Color(0xFF15171C)
+                val border = if (isLocal) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.10f)
                 Column(
                     modifier = Modifier
-                        .width(154.dp)
+                        .width(156.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(bg)
                         .border(0.75.dp, border, RoundedCornerShape(14.dp))
                         .clickable(enabled = !isBusy) {
-                            if (cap.id == LumiAiFeatureId.ObjectRemoval) {
-                                onJumpToManualRetouch()
-                            } else {
-                                onRunFeature(cap)
-                            }
+                            onRunFeature(cap)
                         }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 11.dp, vertical = 9.dp)
+                        .testTag("lumiai_cap_${cap.id.name.lowercase()}"),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
                         Icon(
-                            imageVector = if (cap.isSupportedOnDevice) Icons.Outlined.AutoAwesome else Icons.Outlined.Lock,
+                            imageVector = if (isLocal) Icons.Outlined.AutoAwesome else Icons.Outlined.CloudUpload,
                             contentDescription = null,
-                            tint = if (cap.isSupportedOnDevice) Color.White else StudioMuted,
+                            tint = if (canRun) Color.White else StudioMuted,
                             modifier = Modifier.size(13.dp),
                         )
-                        Text(
-                            text = cap.title,
-                            color = if (cap.isSupportedOnDevice) Color.White else Color(0xFFAEB4C0),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (isLocal) Color(0x2867D49A) else Color(0x22A8C7FA),
+                                )
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        ) {
+                            Text(
+                                text = if (isLocal) "Local" else "API",
+                                color = if (isLocal) Color(0xFF8BE8B5) else Color(0xFFA8C7FA),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
-                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = cap.title,
+                        color = if (canRun) Color.White else Color(0xFFC5CAD4),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Text(
                         text = cap.subtitle,
                         color = StudioMuted,
@@ -581,10 +755,94 @@ fun LumiAiToolPanel(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (cap.id == LumiAiFeatureId.ObjectRemoval && !providerConfigured) {
+                        Text(
+                            text = "Use Retouch brush →",
+                            color = Color(0xFFA8C7FA),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.clickable(onClick = onJumpToManualRetouch),
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun AiStatusBar(
+    label: String,
+    progress: Float? = null,
+    indeterminate: Boolean = true,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(text = label, color = Color(0xFFA8C7FA), fontSize = 11.sp)
+        if (indeterminate || progress == null) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
+                color = Color.White,
+                trackColor = Color(0xFF2B2E36),
+            )
+        } else {
+            LinearProgressIndicator(
+                progress = { progress.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
+                color = Color.White,
+                trackColor = Color(0xFF2B2E36),
+            )
+        }
+    }
+}
+
+@Composable
+fun LumiAiUploadConsentDialog(
+    capability: LumiAiCapability,
+    providerName: String,
+    prompt: String,
+    onDismiss: () -> Unit,
+    onConfirmUpload: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Upload photo for ${capability.title}?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "LUMA will send a resized JPEG copy of this photo to your configured AI provider ($providerName).",
+                    fontSize = 13.sp,
+                )
+                if (prompt.isNotBlank()) {
+                    Text(
+                        text = "Prompt: \"$prompt\"",
+                        fontSize = 12.sp,
+                        color = StudioMuted,
+                    )
+                }
+                Text(
+                    text = "Your original photo stays untouched on-device. No upload happens without your confirmation.",
+                    fontSize = 11.5.sp,
+                    color = StudioMuted,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirmUpload,
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF101114)),
+            ) {
+                Text("Upload & run")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }
 
 @Composable

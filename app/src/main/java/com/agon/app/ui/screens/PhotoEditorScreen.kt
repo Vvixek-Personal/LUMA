@@ -14,12 +14,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -67,6 +65,7 @@ import com.agon.app.ui.editor.AdjustToolPanel
 import com.agon.app.ui.editor.BlurMode
 import com.agon.app.ui.editor.BlurToolPanel
 import com.agon.app.ui.editor.CropAspectRatio
+import com.agon.app.ui.editor.CropRect
 import com.agon.app.ui.editor.CropToolPanel
 import com.agon.app.ui.editor.DrawToolPanel
 import com.agon.app.ui.editor.EditRecipe
@@ -78,26 +77,33 @@ import com.agon.app.ui.editor.FilterCategory
 import com.agon.app.ui.editor.FiltersToolPanel
 import com.agon.app.ui.editor.FramePreset
 import com.agon.app.ui.editor.FramesToolPanel
+import com.agon.app.ui.editor.GeometryEdit
 import com.agon.app.ui.editor.ImageProcessor
+import com.agon.app.ui.editor.LayerReorderAction
+import com.agon.app.ui.editor.LocalImageAnalyzer
 import com.agon.app.ui.editor.LumiAiCapability
 import com.agon.app.ui.editor.LumiAiEngine
+import com.agon.app.ui.editor.LumiAiProcessingState
+import com.agon.app.ui.editor.LumiAiRequest
 import com.agon.app.ui.editor.LumiAiToolPanel
+import com.agon.app.ui.editor.LumiAiUploadConsentDialog
 import com.agon.app.ui.editor.RetouchToolPanel
 import com.agon.app.ui.editor.RetouchToolType
 import com.agon.app.ui.editor.SourceImageMeta
-import com.agon.app.ui.editor.StickerKind
-import com.agon.app.ui.editor.StickerLayer
-import com.agon.app.ui.editor.StickersToolPanel
+import com.agon.app.ui.editor.StickersComingSoonPanel
 import com.agon.app.ui.editor.StudioPreviewCanvas
 import com.agon.app.ui.editor.StudioToolIcon
 import com.agon.app.ui.editor.TextInputDialog
 import com.agon.app.ui.editor.TextLayer
+import com.agon.app.ui.editor.TextTemplateKind
 import com.agon.app.ui.editor.TextToolPanel
 import com.agon.app.ui.editor.UnsavedChangesDialog
 import com.agon.app.ui.editor.fitCropRectToAspect
 import com.agon.app.ui.motion.MotionTokens
 import com.agon.app.ui.motion.pressScale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -129,11 +135,16 @@ fun PhotoEditorScreen(
     var thumbBaseBitmap by remember { mutableStateOf<Bitmap?>(null) }
     val presetThumbnails = remember { mutableStateMapOf<String, Bitmap>() }
 
-    // Active studio mode & sub-states
+    // Active studio mode & comparison states
     var activeTool by remember { mutableStateOf(EditorTool.Filters) }
+    var previousNonCropTool by remember { mutableStateOf(EditorTool.Filters) }
     var selectedCategory by remember { mutableStateOf(FilterCategory.Cities) }
     var toggleOriginal by remember { mutableStateOf(false) }
     var holdOriginal by remember { mutableStateOf(false) }
+
+    // Staged Crop workflow (Apply commits ONE undo step; Cancel restores pre-crop geometry)
+    var preCropGeometry by remember { mutableStateOf<GeometryEdit?>(null) }
+    var draftGeometry by remember { mutableStateOf(GeometryEdit()) }
 
     // Tool-specific transient UI states
     var retouchTool by remember { mutableStateOf(RetouchToolType.Blemish) }
@@ -146,11 +157,17 @@ fun PhotoEditorScreen(
     var selectedStickerId by remember { mutableStateOf<String?>(null) }
     var selectedTextId by remember { mutableStateOf<String?>(null) }
 
-    // LumiAI & Dialogs
-    var aiBusy by remember { mutableStateOf(false) }
-    var aiSummary by remember { mutableStateOf<String?>(null) }
+    // LumiAI API-ready states
+    var aiPromptText by remember { mutableStateOf("") }
+    var aiProcessingState by remember { mutableStateOf<LumiAiProcessingState>(LumiAiProcessingState.Idle) }
+    var aiJob by remember { mutableStateOf<Job?>(null) }
+    var lastAiCapability by remember { mutableStateOf<LumiAiCapability?>(null) }
+    var aiConsentCapability by remember { mutableStateOf<LumiAiCapability?>(null) }
     var aiInfoCapability by remember { mutableStateOf<LumiAiCapability?>(null) }
-    var textDialogState by remember { mutableStateOf<Pair<Boolean, TextLayer?>?>(null) } // isNew to existingLayer
+    var aiCompareShowBefore by remember { mutableStateOf(false) }
+
+    // Dialogs
+    var textDialogState by remember { mutableStateOf<TextLayer?>(null) }
     var exportDialogOpen by remember { mutableStateOf(false) }
     var lastExportConfig by remember { mutableStateOf(ExportConfig()) }
     var exporting by remember { mutableStateOf(false) }
@@ -186,6 +203,52 @@ fun PhotoEditorScreen(
         }
     }
 
+    fun enterCropMode() {
+        if (activeTool != EditorTool.Crop) {
+            previousNonCropTool = activeTool
+            preCropGeometry = recipe.geometry
+            draftGeometry = recipe.geometry
+            selectedStickerId = null
+            selectedTextId = null
+            activeTool = EditorTool.Crop
+        }
+    }
+
+    fun cancelCropMode() {
+        haptics.tick()
+        preCropGeometry?.let { saved ->
+            draftGeometry = saved
+        }
+        preCropGeometry = null
+        activeTool = previousNonCropTool
+    }
+
+    fun applyCropMode() {
+        haptics.confirm()
+        val committed = draftGeometry
+        val originalGeo = preCropGeometry
+        preCropGeometry = null
+        if (originalGeo != null && committed != originalGeo) {
+            commitRecipe(recipe.copy(geometry = committed))
+        }
+        activeTool = previousNonCropTool
+    }
+
+    fun selectTool(tool: EditorTool) {
+        haptics.tick()
+        if (tool == EditorTool.Crop) {
+            enterCropMode()
+            return
+        }
+        if (activeTool == EditorTool.Crop) {
+            // Leaving crop without tapping Apply discards unapplied draft cleanly
+            preCropGeometry = null
+        }
+        activeTool = tool
+        if (tool != EditorTool.Stickers) selectedStickerId = null
+        if (tool != EditorTool.Text) selectedTextId = null
+    }
+
     fun undo() {
         if (undoStack.isEmpty()) return
         haptics.tick()
@@ -202,7 +265,161 @@ fun PhotoEditorScreen(
         recipe = next
     }
 
+    fun duplicateTextLayer(id: String) {
+        val src = recipe.textLayers.firstOrNull { it.id == id } ?: return
+        val copy = src.copy(
+            id = java.util.UUID.randomUUID().toString(),
+            normX = (src.normX + 0.04f).coerceIn(0.08f, 0.92f),
+            normY = (src.normY + 0.05f).coerceIn(0.08f, 0.92f),
+        )
+        haptics.tap()
+        selectedTextId = copy.id
+        commitRecipe(recipe.copy(textLayers = recipe.textLayers + copy))
+    }
+
+    fun reorderSelectedText(action: LayerReorderAction) {
+        val id = selectedTextId ?: return
+        val list = recipe.textLayers.toMutableList()
+        val idx = list.indexOfFirst { it.id == id }
+        if (idx < 0) return
+        val item = list.removeAt(idx)
+        val target = when (action) {
+            LayerReorderAction.ToFront -> list.size
+            LayerReorderAction.Forward -> (idx + 1).coerceAtMost(list.size)
+            LayerReorderAction.Backward -> (idx - 1).coerceAtLeast(0)
+            LayerReorderAction.ToBack -> 0
+        }
+        list.add(target, item)
+        haptics.tick()
+        commitRecipe(recipe.copy(textLayers = list))
+    }
+
+    fun runLocalAi(cap: LumiAiCapability) {
+        val src = displayBitmap ?: previewSource ?: return
+        lastAiCapability = cap
+        aiJob?.cancel()
+        aiCompareShowBefore = false
+        aiJob = scope.launch {
+            aiProcessingState = LumiAiProcessingState.Processing(cap.id, "Analyzing photo histogram locally…")
+            try {
+                val report = LocalImageAnalyzer.analyzeAndCompute(src, cap.id)
+                haptics.confirm()
+                aiProcessingState = LumiAiProcessingState.Completed(
+                    feature = cap.id,
+                    summary = report.summary,
+                    adjustmentReport = report,
+                )
+            } catch (_: CancellationException) {
+                aiProcessingState = LumiAiProcessingState.Cancelled(cap.id)
+            } catch (t: Throwable) {
+                aiProcessingState = LumiAiProcessingState.Failed(
+                    feature = cap.id,
+                    message = t.message ?: "Local analysis failed",
+                )
+            }
+        }
+    }
+
+    fun runRemoteAi(cap: LumiAiCapability) {
+        val src = displayBitmap ?: previewSource ?: return
+        val provider = LumiAiEngine.activeProvider
+        if (!provider.isConfigured) {
+            aiProcessingState = LumiAiProcessingState.Failed(
+                feature = cap.id,
+                message = "No API provider configured. Attach your LumiAiProviderConfig to enable ${cap.title}.",
+                isConfigurationIssue = true,
+            )
+            return
+        }
+        lastAiCapability = cap
+        aiJob?.cancel()
+        aiCompareShowBefore = false
+        aiJob = scope.launch {
+            try {
+                aiProcessingState = LumiAiProcessingState.PreparingImage(cap.id)
+                val (bytes, dims) = LumiAiEngine.prepareUploadBytes(
+                    bitmap = src,
+                    maxSidePx = provider.config.maxUploadSidePx,
+                    jpegQuality = provider.config.uploadJpegQuality,
+                )
+                val request = LumiAiRequest(
+                    feature = cap.id,
+                    prompt = aiPromptText.trim(),
+                    imageBytes = bytes,
+                    width = dims.first,
+                    height = dims.second,
+                )
+                aiProcessingState = LumiAiProcessingState.Uploading(cap.id, progress = null)
+                val result = provider.execute(request) { nextState ->
+                    aiProcessingState = nextState
+                }
+                result.fold(
+                    onSuccess = { response ->
+                        val saved = response.outputImageBytes?.let { outBytes ->
+                            aiProcessingState = LumiAiProcessingState.DownloadingResult(cap.id)
+                            LumiAiEngine.saveResultBitmap(context, outBytes)
+                        }
+                        haptics.confirm()
+                        aiProcessingState = LumiAiProcessingState.Completed(
+                            feature = cap.id,
+                            summary = response.summary,
+                            previewBitmap = saved?.first,
+                            savedResultPath = saved?.second,
+                            adjustmentReport = response.suggestedAdjustments,
+                        )
+                    },
+                    onFailure = { err ->
+                        aiProcessingState = LumiAiProcessingState.Failed(
+                            feature = cap.id,
+                            message = err.message ?: "Provider request failed",
+                            isConfigurationIssue = err is IllegalStateException,
+                        )
+                    },
+                )
+            } catch (_: CancellationException) {
+                aiProcessingState = LumiAiProcessingState.Cancelled(cap.id)
+            } catch (t: Throwable) {
+                aiProcessingState = LumiAiProcessingState.Failed(
+                    feature = cap.id,
+                    message = t.message ?: "AI request failed",
+                )
+            }
+        }
+    }
+
+    fun applyPendingAiResult() {
+        val completed = aiProcessingState as? LumiAiProcessingState.Completed ?: return
+        haptics.confirm()
+        val cur = recipe.adjustments
+        val next = when {
+            completed.savedResultPath != null -> recipe.copy(aiResultPath = completed.savedResultPath)
+            completed.adjustmentReport != null -> {
+                val r = completed.adjustmentReport
+                recipe.copy(
+                    adjustments = cur.copy(
+                        exposure = (cur.exposure + r.exposureDelta).coerceIn(-1f, 1f),
+                        contrast = (cur.contrast + r.contrastDelta).coerceIn(-1f, 1f),
+                        shadows = (cur.shadows + r.shadowDelta).coerceIn(-1f, 1f),
+                        highlights = (cur.highlights + r.highlightDelta).coerceIn(-1f, 1f),
+                        temperature = (cur.temperature + r.tempDelta).coerceIn(-1f, 1f),
+                        tint = (cur.tint + r.tintDelta).coerceIn(-1f, 1f),
+                        saturation = (cur.saturation + r.saturationDelta).coerceIn(-1f, 1f),
+                        clarity = (cur.clarity + r.clarityDelta).coerceIn(0f, 1f),
+                    ),
+                )
+            }
+            else -> recipe
+        }
+        commitRecipe(next)
+        aiCompareShowBefore = false
+        aiProcessingState = LumiAiProcessingState.Idle
+    }
+
     fun handleBack() {
+        if (activeTool == EditorTool.Crop) {
+            cancelCropMode()
+            return
+        }
         if (recipe.hasEdits) {
             unsavedDialogOpen = true
         } else {
@@ -231,11 +448,7 @@ fun PhotoEditorScreen(
                     onClose()
                 },
                 onFailure = { err ->
-                    Toast.makeText(
-                        context,
-                        err.message ?: "Export failed",
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    Toast.makeText(context, err.message ?: "Export failed", Toast.LENGTH_SHORT).show()
                 },
             )
         }
@@ -253,7 +466,7 @@ fun PhotoEditorScreen(
         thumbBaseBitmap = ImageProcessor.decodeOrientedBitmap(context, photo.uri, maxSidePx = 180)
     }
 
-    // Generate live preset thumbnails for the active category using actual source photo
+    // Generate live preset thumbnails for active category
     LaunchedEffect(thumbBaseBitmap, selectedCategory) {
         val base = thumbBaseBitmap ?: return@LaunchedEffect
         val presets = EditorPresets.presetsForCategory(selectedCategory)
@@ -274,16 +487,18 @@ fun PhotoEditorScreen(
         }
     }
 
-    // Re-render live edited preview off main thread whenever recipe or crop-mode changes
+    // Re-render live preview off main thread whenever recipe or crop-mode draft changes
     val isCropMode = activeTool == EditorTool.Crop
-    LaunchedEffect(previewSource, recipe, isCropMode) {
+    val renderRecipeState = if (isCropMode) recipe.copy(geometry = draftGeometry) else recipe
+    LaunchedEffect(previewSource, renderRecipeState, isCropMode) {
         val src = previewSource ?: return@LaunchedEffect
         val rendered = withContext(Dispatchers.Default) {
             ImageProcessor.renderRecipe(
                 source = src,
-                recipe = recipe,
+                recipe = renderRecipeState,
                 applyCrop = !isCropMode,
                 includeOverlays = false,
+                context = context,
             )
         }
         displayBitmap = rendered
@@ -291,22 +506,41 @@ fun PhotoEditorScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            aiJob?.cancel()
             presetThumbnails.clear()
+            LumiAiEngine.cleanupTempResults(context)
         }
     }
 
-    val showingOriginal = toggleOriginal || holdOriginal
-    val sourceAspect = remember(previewSource, recipe.geometry.rotationDegrees) {
+    // Determine effective preview bitmap (including LumiAI result comparison)
+    val completedAi = aiProcessingState as? LumiAiProcessingState.Completed
+    val aiPreviewBmp = if (!aiCompareShowBefore) completedAi?.previewBitmap else null
+    val effectiveDisplayBitmap = aiPreviewBmp ?: displayBitmap
+    val showingOriginal = toggleOriginal || holdOriginal || (aiCompareShowBefore && completedAi != null)
+
+    val sourceAspect = remember(previewSource, draftGeometry.rotationDegrees, recipe.geometry.rotationDegrees, isCropMode) {
         val src = previewSource
         if (src != null && src.height > 0) {
-            val rot90 = ((recipe.geometry.rotationDegrees % 180) + 180) % 180 != 0
+            val rotDeg = if (isCropMode) draftGeometry.rotationDegrees else recipe.geometry.rotationDegrees
+            val rot90 = ((rotDeg % 180) + 180) % 180 != 0
             if (rot90) src.height.toFloat() / src.width.toFloat() else src.width.toFloat() / src.height.toFloat()
         } else {
             1f
         }
     }
 
-    val topToolbar: @Composable () -> Unit = {
+    // Unified 4-part bottom-dock layout across ALL orientations and screen sizes:
+    // 1. Top toolbar
+    // 2. Centered main photo preview
+    // 3. Contextual bottom tool panel
+    // 4. Horizontally scrollable bottom navigation bar
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(StudioBackground)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
         StudioTopBar(
             canUndo = undoStack.isNotEmpty(),
             canRedo = redoStack.isNotEmpty(),
@@ -317,9 +551,37 @@ fun PhotoEditorScreen(
             onRedo = { redo() },
             onExportClick = { exportDialogOpen = true },
         )
-    }
 
-    val toolControlsPanel: @Composable () -> Unit = {
+        StudioPreviewCanvas(
+            displayBitmap = effectiveDisplayBitmap,
+            originalBitmap = originalDisplayBitmap,
+            recipe = renderRecipeState,
+            activeTool = activeTool,
+            showingOriginal = showingOriginal,
+            retouchTool = retouchTool,
+            retouchRadiusNorm = retouchRadiusNorm,
+            blurMode = blurMode,
+            drawColorArgb = drawColorArgb,
+            drawSizeNorm = drawSizeNorm,
+            drawOpacity = drawOpacity,
+            drawIsEraser = drawIsEraser,
+            selectedStickerId = selectedStickerId,
+            selectedTextId = selectedTextId,
+            draftCropRect = draftGeometry.cropRect,
+            onDraftCropChange = { nextRect -> draftGeometry = draftGeometry.copy(cropRect = nextRect) },
+            onSelectSticker = { selectedStickerId = it },
+            onSelectText = { selectedTextId = it },
+            onDuplicateText = { duplicateTextLayer(it) },
+            onEditTextRequest = { layer -> textDialogState = layer },
+            onToggleOriginal = { toggleOriginal = !toggleOriginal },
+            onHoldOriginalChanged = { holdOriginal = it },
+            onLiveRecipeChange = { updateLiveRecipe(it) },
+            onCommitRecipe = { commitRecipe(it) },
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        )
+
         AnimatedContent(
             targetState = activeTool,
             transitionSpec = {
@@ -382,125 +644,106 @@ fun PhotoEditorScreen(
                 )
 
                 EditorTool.LumiAI -> LumiAiToolPanel(
-                    isBusy = aiBusy,
-                    lastSummary = aiSummary,
+                    promptText = aiPromptText,
+                    processingState = aiProcessingState,
+                    providerConfigured = LumiAiEngine.activeProvider.isConfigured,
+                    providerName = LumiAiEngine.activeProvider.providerDisplayName,
+                    isComparingAi = aiCompareShowBefore,
+                    onPromptChange = { aiPromptText = it },
                     onRunFeature = { cap ->
-                        val src = previewSource ?: return@LumiAiToolPanel
-                        if (!cap.isSupportedOnDevice) {
+                        if (cap.isLocalOnDevice) {
+                            runLocalAi(cap)
+                        } else if (!LumiAiEngine.activeProvider.isConfigured) {
                             aiInfoCapability = cap
-                            return@LumiAiToolPanel
-                        }
-                        if (aiBusy) return@LumiAiToolPanel
-                        aiBusy = true
-                        scope.launch {
-                            val report = LumiAiEngine.analyzeAndCompute(src, cap.id)
-                            aiBusy = false
-                            aiSummary = report.summary
-                            haptics.confirm()
-                            val cur = recipe.adjustments
-                            commitRecipe(
-                                recipe.copy(
-                                    adjustments = cur.copy(
-                                        exposure = (cur.exposure + report.exposureDelta).coerceIn(-1f, 1f),
-                                        contrast = (cur.contrast + report.contrastDelta).coerceIn(-1f, 1f),
-                                        shadows = (cur.shadows + report.shadowDelta).coerceIn(-1f, 1f),
-                                        highlights = (cur.highlights + report.highlightDelta).coerceIn(-1f, 1f),
-                                        temperature = (cur.temperature + report.tempDelta).coerceIn(-1f, 1f),
-                                        tint = (cur.tint + report.tintDelta).coerceIn(-1f, 1f),
-                                        saturation = (cur.saturation + report.saturationDelta).coerceIn(-1f, 1f),
-                                        clarity = (cur.clarity + report.clarityDelta).coerceIn(0f, 1f),
-                                    ),
-                                ),
+                            aiProcessingState = LumiAiProcessingState.Failed(
+                                feature = cap.id,
+                                message = cap.statusNote ?: "Configure LumiAiProviderConfig to enable ${cap.title}.",
+                                isConfigurationIssue = true,
                             )
+                        } else {
+                            // Explicit consent dialog BEFORE any external image upload
+                            aiConsentCapability = cap
                         }
+                    },
+                    onCancelProcessing = {
+                        aiJob?.cancel()
+                    },
+                    onCompareToggle = {
+                        aiCompareShowBefore = !aiCompareShowBefore
+                    },
+                    onApplyResult = { applyPendingAiResult() },
+                    onDiscardResult = {
+                        aiCompareShowBefore = false
+                        aiProcessingState = LumiAiProcessingState.Idle
+                    },
+                    onRetryLast = {
+                        val cap = lastAiCapability ?: return@LumiAiToolPanel
+                        if (cap.isLocalOnDevice) runLocalAi(cap) else aiConsentCapability = cap
                     },
                     onJumpToManualRetouch = {
                         haptics.tick()
                         retouchTool = RetouchToolType.ObjectErase
-                        activeTool = EditorTool.Retouch
+                        selectTool(EditorTool.Retouch)
                     },
                 )
 
-                EditorTool.Stickers -> StickersToolPanel(
-                    selectedSticker = recipe.stickerLayers.firstOrNull { it.id == selectedStickerId },
-                    onAddEmoji = { emoji ->
-                        haptics.tap()
-                        val layer = StickerLayer(kind = StickerKind.Emoji, content = emoji)
-                        selectedStickerId = layer.id
-                        commitRecipe(recipe.copy(stickerLayers = recipe.stickerLayers + layer))
-                    },
-                    onAddShape = { shapeId, tint ->
-                        haptics.tap()
-                        val layer = StickerLayer(kind = StickerKind.Shape, content = shapeId, tintArgb = tint)
-                        selectedStickerId = layer.id
-                        commitRecipe(recipe.copy(stickerLayers = recipe.stickerLayers + layer))
-                    },
-                    onUpdateSelectedLive = { updated ->
-                        updateLiveRecipe(
-                            recipe.copy(
-                                stickerLayers = recipe.stickerLayers.map { if (it.id == updated.id) updated else it },
-                            ),
-                        )
-                    },
-                    onUpdateSelectedCommit = { updated ->
-                        commitRecipe(
-                            recipe.copy(
-                                stickerLayers = recipe.stickerLayers.map { if (it.id == updated.id) updated else it },
-                            ),
-                        )
-                    },
-                    onDeleteSelected = {
-                        val id = selectedStickerId ?: return@StickersToolPanel
-                        selectedStickerId = null
-                        commitRecipe(recipe.copy(stickerLayers = recipe.stickerLayers.filterNot { it.id == id }))
-                    },
-                )
+                EditorTool.Stickers -> StickersComingSoonPanel()
 
                 EditorTool.Text -> TextToolPanel(
                     selectedText = recipe.textLayers.firstOrNull { it.id == selectedTextId },
-                    onAddTextClick = { textDialogState = true to null },
-                    onEditTextClick = { layer -> textDialogState = false to layer },
-                    onUpdateSelectedLive = { updated ->
-                        updateLiveRecipe(
-                            recipe.copy(
-                                textLayers = recipe.textLayers.map { if (it.id == updated.id) updated else it },
-                            ),
-                        )
+                    onCreateTemplate = { kind ->
+                        haptics.tap()
+                        val layer = TextLayer.fromTemplate(kind, recipe.textLayers.size)
+                        selectedTextId = layer.id
+                        commitRecipe(recipe.copy(textLayers = recipe.textLayers + layer))
                     },
-                    onUpdateSelectedCommit = { updated ->
-                        commitRecipe(
-                            recipe.copy(
-                                textLayers = recipe.textLayers.map { if (it.id == updated.id) updated else it },
-                            ),
-                        )
+                    onEditTextClick = { layer -> textDialogState = layer },
+                    onDuplicateSelected = {
+                        val id = selectedTextId ?: return@TextToolPanel
+                        duplicateTextLayer(id)
                     },
                     onDeleteSelected = {
                         val id = selectedTextId ?: return@TextToolPanel
                         selectedTextId = null
                         commitRecipe(recipe.copy(textLayers = recipe.textLayers.filterNot { it.id == id }))
                     },
+                    onReorderSelected = { action -> reorderSelectedText(action) },
+                    onUpdateSelectedLive = { updated ->
+                        updateLiveRecipe(
+                            recipe.copy(
+                                textLayers = recipe.textLayers.map { if (it.id == updated.id) updated else it },
+                            ),
+                        )
+                    },
+                    onUpdateSelectedCommit = { updated ->
+                        commitRecipe(
+                            recipe.copy(
+                                textLayers = recipe.textLayers.map { if (it.id == updated.id) updated else it },
+                            ),
+                        )
+                    },
                 )
 
                 EditorTool.Crop -> CropToolPanel(
-                    geometry = recipe.geometry,
-                    sourceAspect = sourceAspect,
+                    geometry = draftGeometry,
+                    draftCropRect = draftGeometry.cropRect,
                     onRotateLeft = {
                         haptics.tick()
-                        val nextRot = (recipe.geometry.rotationDegrees - 90 + 360) % 360
-                        commitRecipe(recipe.copy(geometry = recipe.geometry.copy(rotationDegrees = nextRot)))
+                        val nextRot = (draftGeometry.rotationDegrees - 90 + 360) % 360
+                        draftGeometry = draftGeometry.copy(rotationDegrees = nextRot)
                     },
                     onRotateRight = {
                         haptics.tick()
-                        val nextRot = (recipe.geometry.rotationDegrees + 90) % 360
-                        commitRecipe(recipe.copy(geometry = recipe.geometry.copy(rotationDegrees = nextRot)))
+                        val nextRot = (draftGeometry.rotationDegrees + 90) % 360
+                        draftGeometry = draftGeometry.copy(rotationDegrees = nextRot)
                     },
                     onFlipH = {
                         haptics.tick()
-                        commitRecipe(recipe.copy(geometry = recipe.geometry.copy(flipHorizontal = !recipe.geometry.flipHorizontal)))
+                        draftGeometry = draftGeometry.copy(flipHorizontal = !draftGeometry.flipHorizontal)
                     },
                     onFlipV = {
                         haptics.tick()
-                        commitRecipe(recipe.copy(geometry = recipe.geometry.copy(flipVertical = !recipe.geometry.flipVertical)))
+                        draftGeometry = draftGeometry.copy(flipVertical = !draftGeometry.flipVertical)
                     },
                     onSelectAspect = { aspect ->
                         haptics.tick()
@@ -510,20 +753,18 @@ fun PhotoEditorScreen(
                             else -> aspect.ratio
                         }
                         val nextRect = fitCropRectToAspect(target, sourceAspect)
-                        commitRecipe(
-                            recipe.copy(
-                                geometry = recipe.geometry.copy(aspectRatio = aspect, cropRect = nextRect),
-                            ),
-                        )
+                        draftGeometry = draftGeometry.copy(aspectRatio = aspect, cropRect = nextRect)
                     },
                     onStraightenLive = { deg ->
-                        updateLiveRecipe(recipe.copy(geometry = recipe.geometry.copy(straightenDegrees = deg)))
+                        draftGeometry = draftGeometry.copy(straightenDegrees = deg)
                     },
-                    onStraightenCommit = { finishLiveGesture() },
-                    onResetGeometry = {
+                    onStraightenCommit = { },
+                    onCancelCrop = { cancelCropMode() },
+                    onResetCrop = {
                         haptics.tick()
-                        commitRecipe(recipe.copy(geometry = com.agon.app.ui.editor.GeometryEdit()))
+                        draftGeometry = GeometryEdit()
                     },
+                    onApplyCrop = { applyCropMode() },
                 )
 
                 EditorTool.Draw -> DrawToolPanel(
@@ -578,141 +819,28 @@ fun PhotoEditorScreen(
                 )
             }
         }
-    }
 
-    val bottomToolbar: @Composable () -> Unit = {
         StudioBottomToolbar(
             activeTool = activeTool,
-            onSelectTool = { tool ->
-                haptics.tick()
-                activeTool = tool
-                if (tool != EditorTool.Stickers) selectedStickerId = null
-                if (tool != EditorTool.Text) selectedTextId = null
-            },
+            onSelectTool = { selectTool(it) },
         )
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(StudioBackground),
-    ) {
-        val isLandscapeStudio = maxWidth > maxHeight && maxWidth >= 600.dp
-
-        if (isLandscapeStudio) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
-            ) {
-                topToolbar()
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                ) {
-                    StudioPreviewCanvas(
-                        displayBitmap = displayBitmap,
-                        originalBitmap = originalDisplayBitmap,
-                        recipe = recipe,
-                        activeTool = activeTool,
-                        showingOriginal = showingOriginal,
-                        retouchTool = retouchTool,
-                        retouchRadiusNorm = retouchRadiusNorm,
-                        blurMode = blurMode,
-                        drawColorArgb = drawColorArgb,
-                        drawSizeNorm = drawSizeNorm,
-                        drawOpacity = drawOpacity,
-                        drawIsEraser = drawIsEraser,
-                        selectedStickerId = selectedStickerId,
-                        selectedTextId = selectedTextId,
-                        onSelectSticker = { selectedStickerId = it },
-                        onSelectText = { selectedTextId = it },
-                        onEditTextRequest = { layer -> textDialogState = false to layer },
-                        onToggleOriginal = { toggleOriginal = !toggleOriginal },
-                        onHoldOriginalChanged = { holdOriginal = it },
-                        onLiveRecipeChange = { updateLiveRecipe(it) },
-                        onCommitRecipe = { commitRecipe(it) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                    Column(
-                        modifier = Modifier
-                            .width(340.dp)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.Bottom,
-                    ) {
-                        Spacer(Modifier.weight(1f))
-                        toolControlsPanel()
-                        bottomToolbar()
-                    }
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
-            ) {
-                topToolbar()
-
-                StudioPreviewCanvas(
-                    displayBitmap = displayBitmap,
-                    originalBitmap = originalDisplayBitmap,
-                    recipe = recipe,
-                    activeTool = activeTool,
-                    showingOriginal = showingOriginal,
-                    retouchTool = retouchTool,
-                    retouchRadiusNorm = retouchRadiusNorm,
-                    blurMode = blurMode,
-                    drawColorArgb = drawColorArgb,
-                    drawSizeNorm = drawSizeNorm,
-                    drawOpacity = drawOpacity,
-                    drawIsEraser = drawIsEraser,
-                    selectedStickerId = selectedStickerId,
-                    selectedTextId = selectedTextId,
-                    onSelectSticker = { selectedStickerId = it },
-                    onSelectText = { selectedTextId = it },
-                    onEditTextRequest = { layer -> textDialogState = false to layer },
-                    onToggleOriginal = { toggleOriginal = !toggleOriginal },
-                    onHoldOriginalChanged = { holdOriginal = it },
-                    onLiveRecipeChange = { updateLiveRecipe(it) },
-                    onCommitRecipe = { commitRecipe(it) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                )
-
-                toolControlsPanel()
-                bottomToolbar()
-            }
-        }
-    }
-
-    // Text Add/Edit Modal
-    textDialogState?.let { (isNew, existing) ->
+    // Text Content Edit Modal (opened via double-tap or Edit button)
+    textDialogState?.let { existing ->
         TextInputDialog(
-            initialText = existing?.text.orEmpty(),
-            isEditing = !isNew && existing != null,
+            initialText = existing.text,
+            isEditing = true,
             onDismiss = { textDialogState = null },
             onConfirm = { entered ->
                 textDialogState = null
-                if (isNew || existing == null) {
-                    val layer = TextLayer(text = entered)
-                    selectedTextId = layer.id
-                    commitRecipe(recipe.copy(textLayers = recipe.textLayers + layer))
-                } else {
-                    commitRecipe(
-                        recipe.copy(
-                            textLayers = recipe.textLayers.map {
-                                if (it.id == existing.id) it.copy(text = entered) else it
-                            },
-                        ),
-                    )
-                }
+                commitRecipe(
+                    recipe.copy(
+                        textLayers = recipe.textLayers.map {
+                            if (it.id == existing.id) it.copy(text = entered) else it
+                        },
+                    ),
+                )
             },
         )
     }
@@ -742,14 +870,28 @@ fun PhotoEditorScreen(
         )
     }
 
-    // LumiAI Modular Capability Boundary Dialog
+    // Explicit Consent Dialog before external AI upload
+    aiConsentCapability?.let { cap ->
+        LumiAiUploadConsentDialog(
+            capability = cap,
+            providerName = LumiAiEngine.activeProvider.providerDisplayName,
+            prompt = aiPromptText.trim(),
+            onDismiss = { aiConsentCapability = null },
+            onConfirmUpload = {
+                aiConsentCapability = null
+                runRemoteAi(cap)
+            },
+        )
+    }
+
+    // Honest API Provider Configuration Boundary Dialog
     aiInfoCapability?.let { cap ->
         AlertDialog(
             onDismissRequest = { aiInfoCapability = null },
             title = { Text(cap.title) },
             text = {
                 Text(
-                    "${cap.statusNote ?: cap.subtitle}. LUMA keeps your photos private on-device and never silently uploads them.",
+                    "${cap.statusNote ?: cap.subtitle} LUMA keeps your photos private on-device and never silently uploads them.",
                 )
             },
             confirmButton = {
@@ -898,7 +1040,7 @@ private fun StudioBottomToolbar(
     LazyRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 10.dp),
+            .padding(top = 4.dp, bottom = 8.dp),
         contentPadding = PaddingValues(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -906,16 +1048,21 @@ private fun StudioBottomToolbar(
         items(EditorTool.entries, key = { it.name }) { tool ->
             val selected = tool == activeTool
             val tint by animateColorAsState(
-                targetValue = if (selected) Color.White else StudioMutedText,
+                targetValue = when {
+                    selected -> Color.White
+                    tool.comingSoon -> Color(0xFF565A64)
+                    else -> StudioMutedText
+                },
                 animationSpec = MotionTokens.fastEffectsSpec(),
                 label = "tool-tint",
             )
             val interaction = remember { MutableInteractionSource() }
             Column(
                 modifier = Modifier
-                    .width(60.dp)
+                    .width(62.dp)
                     .minimumInteractiveComponentSize()
                     .pressScale(interactionSource = interaction, pressedScale = 0.92f)
+                    .alpha(if (tool.comingSoon && !selected) 0.72f else 1f)
                     .clip(RoundedCornerShape(12.dp))
                     .clickable(
                         interactionSource = interaction,
@@ -925,13 +1072,30 @@ private fun StudioBottomToolbar(
                     .padding(vertical = 6.dp)
                     .testTag("editor_tool_${tool.name.lowercase()}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                StudioToolIcon(
-                    tool = tool,
-                    tint = tint,
-                    size = 23.dp,
-                )
+                Box(contentAlignment = Alignment.TopEnd) {
+                    StudioToolIcon(
+                        tool = tool,
+                        tint = tint,
+                        size = 22.dp,
+                    )
+                    if (tool.comingSoon) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color(0xFF282B33))
+                                .padding(horizontal = 3.dp),
+                        ) {
+                            Text(
+                                text = "Soon",
+                                color = Color(0xFFA8B0BF),
+                                fontSize = 6.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = tool.label,
                     color = tint,

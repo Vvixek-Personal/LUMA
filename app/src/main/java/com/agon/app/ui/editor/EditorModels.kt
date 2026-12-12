@@ -2,12 +2,12 @@ package com.agon.app.ui.editor
 
 import java.util.UUID
 
-enum class EditorTool(val label: String) {
+enum class EditorTool(val label: String, val comingSoon: Boolean = false) {
     Filters("Filters"),
     Retouch("Retouch"),
     Adjust("Adjust"),
     LumiAI("LumiAI"),
-    Stickers("Stickers"),
+    Stickers("Stickers", comingSoon = true),
     Text("Text"),
     Crop("Crop"),
     Draw("Draw"),
@@ -67,6 +67,7 @@ enum class CropAspectRatio(val label: String, val ratio: Float?) {
     Ratio4x3("4:3", 4f / 3f),
     Ratio3x2("3:2", 3f / 2f),
     Ratio16x9("16:9", 16f / 9f),
+    Ratio21x9("21:9", 21f / 9f),
     Ratio9x16("9:16", 9f / 16f),
 }
 
@@ -155,6 +156,7 @@ enum class StickerKind {
     Shape,
 }
 
+/** Kept strictly for backward compatibility with legacy sticker layers. Creation UI is disabled. */
 data class StickerLayer(
     val id: String = UUID.randomUUID().toString(),
     val kind: StickerKind,
@@ -166,11 +168,25 @@ data class StickerLayer(
     val rotationDeg: Float = 0f,
 )
 
-enum class TextFontOption(val label: String) {
-    Sans("Sans"),
-    Serif("Serif"),
-    Mono("Mono"),
-    Display("Display"),
+enum class TextFontOption(val label: String, val category: String) {
+    Inter("Inter", "Sans"),
+    PlusJakartaSans("Jakarta Sans", "Sans"),
+    Montserrat("Montserrat", "Sans"),
+    SpaceGrotesk("Space Grotesk", "Modern"),
+    PlayfairDisplay("Playfair", "Serif"),
+    Lora("Lora", "Serif"),
+    DMSerifDisplay("DM Serif", "Serif"),
+    BebasNeue("Bebas Neue", "Display"),
+    Oswald("Oswald", "Display"),
+    Pacifico("Pacifico", "Script"),
+    JetBrainsMono("JetBrains Mono", "Mono"),
+}
+
+enum class TextWeightOption(val label: String) {
+    Regular("Regular"),
+    Medium("Medium"),
+    SemiBold("SemiBold"),
+    Bold("Bold"),
 }
 
 enum class TextAlignOption(val label: String) {
@@ -179,30 +195,114 @@ enum class TextAlignOption(val label: String) {
     Right("Right"),
 }
 
+enum class TextTransformOption(val label: String, val shortLabel: String) {
+    Original("Original", "Aa"),
+    Uppercase("Uppercase", "AA"),
+    Lowercase("Lowercase", "aa"),
+}
+
 enum class TextBgStyle(val label: String) {
     None("None"),
     Pill("Pill"),
     TranslucentBox("Box"),
 }
 
+enum class TextEffectType(val label: String) {
+    None("None"),
+    Shadow("Shadow"),
+    Lift("Lift"),
+    Hollow("Hollow"),
+    Splice("Splice"),
+    Echo("Echo"),
+    Glitch("Glitch"),
+    Neon("Neon"),
+    Background("Background"),
+}
+
+enum class TextTemplateKind(val label: String, val sample: String) {
+    AddText("Add text", "Your text"),
+    Heading("Heading", "Add a heading"),
+    Subtitle("Subtitle", "Add a subtitle"),
+    Body("Body text", "Add a little bit of body text"),
+}
+
 data class TextLayer(
     val id: String = UUID.randomUUID().toString(),
     val text: String,
-    val font: TextFontOption = TextFontOption.Sans,
-    val fontSizeSp: Float = 26f,
+    val font: TextFontOption = TextFontOption.PlusJakartaSans,
+    val weight: TextWeightOption = TextWeightOption.Bold,
+    val fontSizeSp: Float = 32f,
     val colorArgb: Int = 0xFFFFFFFF.toInt(),
+    val opacity: Float = 1f,
     val align: TextAlignOption = TextAlignOption.Center,
-    val bold: Boolean = true,
     val italic: Boolean = false,
-    val hasOutline: Boolean = false,
-    val hasShadow: Boolean = true,
+    val underline: Boolean = false,
+    val letterSpacingEm: Float = 0f,
+    val lineHeightMultiplier: Float = 1.18f,
+    val textTransform: TextTransformOption = TextTransformOption.Original,
     val bgStyle: TextBgStyle = TextBgStyle.None,
-    val bgColorArgb: Int = 0xCC101216.toInt(),
+    val bgColorArgb: Int = 0xFF101216.toInt(),
+    val bgOpacity: Float = 0.78f,
+    val bgPadding: Float = 0.48f,
+    val bgCornerRadius: Float = 0.50f,
+    val effect: TextEffectType = TextEffectType.Shadow,
+    val effectColorArgb: Int = 0xFF000000.toInt(),
+    val effectIntensity: Float = 0.65f,
+    val shadowBlur: Float = 0.40f,
+    val shadowOffsetX: Float = 0.0f,
+    val shadowOffsetY: Float = 0.30f,
+    val outlineThickness: Float = 0.38f,
     val normX: Float = 0.5f,
     val normY: Float = 0.5f,
     val scale: Float = 1f,
     val rotationDeg: Float = 0f,
-)
+) {
+    val bold: Boolean
+        get() = weight == TextWeightOption.SemiBold || weight == TextWeightOption.Bold
+
+    companion object {
+        fun fromTemplate(kind: TextTemplateKind, existingCount: Int): TextLayer {
+            val offsetY = (0.5f + ((existingCount % 5) - 2) * 0.06f).coerceIn(0.18f, 0.82f)
+            return when (kind) {
+                TextTemplateKind.AddText -> TextLayer(
+                    text = kind.sample,
+                    font = TextFontOption.PlusJakartaSans,
+                    weight = TextWeightOption.SemiBold,
+                    fontSizeSp = 30f,
+                    effect = TextEffectType.Shadow,
+                    normY = offsetY,
+                )
+                TextTemplateKind.Heading -> TextLayer(
+                    text = kind.sample,
+                    font = TextFontOption.Montserrat,
+                    weight = TextWeightOption.Bold,
+                    fontSizeSp = 40f,
+                    letterSpacingEm = -0.02f,
+                    effect = TextEffectType.Lift,
+                    normY = offsetY,
+                )
+                TextTemplateKind.Subtitle -> TextLayer(
+                    text = kind.sample,
+                    font = TextFontOption.PlayfairDisplay,
+                    weight = TextWeightOption.Medium,
+                    fontSizeSp = 26f,
+                    italic = true,
+                    effect = TextEffectType.Shadow,
+                    normY = offsetY,
+                )
+                TextTemplateKind.Body -> TextLayer(
+                    text = kind.sample,
+                    font = TextFontOption.Inter,
+                    weight = TextWeightOption.Regular,
+                    fontSizeSp = 19f,
+                    lineHeightMultiplier = 1.32f,
+                    effect = TextEffectType.None,
+                    normY = offsetY,
+                )
+            }
+        }
+    }
+}
 
 enum class FramePreset(val label: String) {
     None("None"),
@@ -236,6 +336,8 @@ data class EditRecipe(
     val textLayers: List<TextLayer> = emptyList(),
     val frame: FrameEdit = FrameEdit(),
     val blur: BlurEdit = BlurEdit(),
+    /** Optional path to a cached AI-processed bitmap applied non-destructively before overlays. */
+    val aiResultPath: String? = null,
 ) {
     val hasEdits: Boolean
         get() = filterId != "none" ||
@@ -248,7 +350,8 @@ data class EditRecipe(
             stickerLayers.isNotEmpty() ||
             textLayers.isNotEmpty() ||
             !frame.isDefault() ||
-            !blur.isDefault()
+            !blur.isDefault() ||
+            aiResultPath != null
 }
 
 enum class ExportFormat(val label: String, val extension: String, val mimeType: String) {
