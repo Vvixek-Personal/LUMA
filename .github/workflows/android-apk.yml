@@ -69,7 +69,30 @@ jobs:
             echo
             echo "## What's changed"
             echo
-            git log "$CURRENT_TAG..$GITHUB_SHA" --pretty=format:'%s|||%h' | while IFS='|||' read -r SUBJECT HASH; do
+            while IFS=
+            echo
+            echo "## Build details"
+            echo
+            echo "- **Version:** ${NEXT_TAG}"
+            echo "- **Branch:** ${GITHUB_REF_NAME}"
+            echo "- **Commit:** [${GITHUB_SHA:0:7}](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})"
+            echo "- **APK:** `LUMA-${NEXT_TAG}.apk`"
+            echo
+            echo "This release was built automatically from the source code at the commit linked above."
+          } > RELEASE_NOTES.md
+
+          cat RELEASE_NOTES.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish versioned GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_info.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: LUMA ${{ steps.release_info.outputs.version }}
+          body_path: RELEASE_NOTES.md
+          files: release/LUMA-${{ steps.release_info.outputs.version }}.apk
+          fail_on_unmatched_files: true
+\t' read -r HASH SUBJECT; do
               [[ -z "$SUBJECT" ]] && continue
               CLEAN="${SUBJECT#*: }"
               case "$SUBJECT" in
@@ -80,7 +103,7 @@ jobs:
                 docs:*) echo "- **Documentation:** $CLEAN (`$HASH`)" ;;
                 *) echo "- $SUBJECT (`$HASH`)" ;;
               esac
-            done
+            done < <(git log "$CURRENT_TAG..$GITHUB_SHA" --pretty=format:'%h%x09%s')
             echo
             echo "## Build details"
             echo
