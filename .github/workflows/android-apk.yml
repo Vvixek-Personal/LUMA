@@ -1,27 +1,23 @@
-name: LUMA Android APK
+name: LUMA Android APK + Releases
 
 on:
   push:
     branches:
       - main
-    tags:
-      - "v*"
+      tags:
+        - "v*"
   workflow_dispatch:
 
 permissions:
   contents: write
 
-concurrency:
-  group: luma-android-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
-    name: Build LUMA APK
+    name: Build APK and publish release
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout source
+      - name: Checkout source and history
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -38,50 +34,53 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      - name: Build debug APK
+      - name: Build APK
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Generate commit changelog
+      - name: Collect changes from this commit
         shell: bash
+        env:
+          EVENT_BEFORE: ${{ github.event.before }}
         run: |
           {
-            echo "## LUMA build changelog"
+            echo "## Changes in this build"
             echo
-            echo "Revision: $GITHUB_SHA"
+            echo "**Commit:** `$GITHUB_SHA`"
             echo
-            echo "Changes in this push:"
             if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
               PREVIOUS_TAG="$(git describe --tags --abbrev=0 "$GITHUB_REF^" 2>/dev/null || true)"
               if [[ -n "$PREVIOUS_TAG" ]]; then
                 git log --pretty=format:'- %s (%h)' "$PREVIOUS_TAG..$GITHUB_SHA"
               else
-                git log -10 --pretty=format:'- %s (%h)' "$GITHUB_SHA"
+                git log -1 --pretty=format:'- %s (%h)' "$GITHUB_SHA"
               fi
-            elif [[ -n "${{ github.event.before }}" && "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]]; then
-              git log --pretty=format:'- %s (%h)' "${{ github.event.before }}..$GITHUB_SHA"
+            elif [[ -n "$EVENT_BEFORE" && "$EVENT_BEFORE" != "0000000000000000000000000000000000000000" ]]; then
+              git log --pretty=format:'- %s (%h)' "$EVENT_BEFORE..$GITHUB_SHA"
             else
-              git log -10 --pretty=format:'- %s (%h)' "$GITHUB_SHA"
+              git log -1 --pretty=format:'- %s (%h)' "$GITHUB_SHA"
             fi
             echo
             echo
-            echo "APK is attached to the rolling latest GitHub Release; version tags publish versioned releases."
-          } >> "$GITHUB_STEP_SUMMARY"
+            echo "---"
+            echo "Built automatically by GitHub Actions."
+          } > RELEASE_NOTES.md
 
-      - name: Upload APK artifact
+          cat RELEASE_NOTES.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LUMA-${{ github.ref_name }}-debug
+          name: LUMA-${{ github.run_number }}-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish GitHub Release
-        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+      - name: Publish a new GitHub Release for this run
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
-          target_commitish: main
-          name: ${{ github.ref_type == 'tag' && format('LUMA {0}', github.ref_name) || 'LUMA Latest' }}
-          generate_release_notes: true
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('build-{0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ github.ref_type == 'tag' && format('LUMA {0}', github.ref_name) || format('LUMA Build #{0}', github.run_number) }}
+          body_path: RELEASE_NOTES.md
           files: app/build/outputs/apk/debug/*.apk
           fail_on_unmatched_files: true
