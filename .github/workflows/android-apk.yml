@@ -46,24 +46,24 @@ jobs:
             exit 1
           fi
 
-          VERSION="\${CURRENT_TAG#v}"
+          VERSION="${CURRENT_TAG#v}"
           IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
-          if [[ -z "\${MAJOR:-}" || -z "\${MINOR:-}" || -z "\${PATCH:-}" ]]; then
+          if [[ -z "${MAJOR:-}" || -z "${MINOR:-}" || -z "${PATCH:-}" ]]; then
             echo "::error::Could not parse current version: $CURRENT_TAG"
             exit 1
           fi
 
-          NEXT_TAG="v\${MAJOR}.\${MINOR}.$((PATCH + 1))"
+          NEXT_TAG="v${MAJOR}.${MINOR}.$((PATCH + 1))"
           echo "tag=$NEXT_TAG" >> "$GITHUB_OUTPUT"
           echo "version=$NEXT_TAG" >> "$GITHUB_OUTPUT"
 
           APK_SOURCE="app/build/outputs/apk/debug/app-debug.apk"
           test -f "$APK_SOURCE"
           mkdir -p release
-          cp "$APK_SOURCE" "release/LUMA-\${NEXT_TAG}.apk"
+          cp "$APK_SOURCE" "release/LUMA-${NEXT_TAG}.apk"
 
           {
-            echo "# LUMA \${NEXT_TAG}"
+            echo "# LUMA ${NEXT_TAG}"
             echo
             echo "An automatically generated LUMA Android build."
             echo
@@ -71,7 +71,7 @@ jobs:
             echo
             while IFS=$'\t' read -r HASH SUBJECT; do
               [[ -z "$SUBJECT" ]] && continue
-              CLEAN="\${SUBJECT#*: }"
+              CLEAN="${SUBJECT#*: }"
               case "$SUBJECT" in
                 feat:*|feature:*) echo "- **New feature:** $CLEAN (\`$HASH\`)" ;;
                 fix:*|bugfix:*) echo "- **Bug fix:** $CLEAN (\`$HASH\`)" ;;
@@ -85,10 +85,10 @@ jobs:
             echo
             echo "## Build details"
             echo
-            echo "- **Version:** \${NEXT_TAG}"
-            echo "- **Branch:** \${GITHUB_REF_NAME}"
-            echo "- **Commit:** [\${GITHUB_SHA:0:7}](https://github.com/\${GITHUB_REPOSITORY}/commit/\${GITHUB_SHA})"
-            echo "- **APK:** \`LUMA-\${NEXT_TAG}.apk\`"
+            echo "- **Version:** ${NEXT_TAG}"
+            echo "- **Branch:** ${GITHUB_REF_NAME}"
+            echo "- **Commit:** [${GITHUB_SHA:0:7}](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})"
+            echo "- **APK:** \`LUMA-${NEXT_TAG}.apk\`"
             echo
             echo "This release was built automatically from the source code at the commit linked above."
           } > RELEASE_NOTES.md
@@ -98,9 +98,9 @@ jobs:
       - name: Publish versioned GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: \${{ steps.release_info.outputs.tag }}
-          target_commitish: \${{ github.sha }}
-          name: LUMA \${{ steps.release_info.outputs.version }}
+          tag_name: ${{ steps.release_info.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: LUMA ${{ steps.release_info.outputs.version }}
           body_path: RELEASE_NOTES.md
-          files: release/LUMA-\${{ steps.release_info.outputs.version }}.apk
+          files: release/LUMA-${{ steps.release_info.outputs.version }}.apk
           fail_on_unmatched_files: true
