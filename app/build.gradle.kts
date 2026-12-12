@@ -14,8 +14,8 @@ android {
         applicationId = "com.agon.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = providers.gradleProperty("releaseVersionCode").orElse("1").get().toInt()
+        versionName = providers.gradleProperty("releaseVersionName").orElse("1.0").get()
     }
 
     signingConfigs {
