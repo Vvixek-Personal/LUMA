@@ -1,4 +1,4 @@
-name: LUMA Android APK + Releases
+name: LUMA Android Release
 
 on:
   push:
@@ -10,17 +10,17 @@ permissions:
   contents: write
 
 jobs:
-  build:
-    name: Build APK and publish release
+  release:
+    name: Build and publish LUMA release
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout source and history
+      - name: Checkout repository and release tags
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Set up JDK 17
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -29,56 +29,77 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Make Gradle wrapper executable
-        run: chmod +x ./gradlew
-
-      - name: Build APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
-
-      - name: Collect changes from this commit
-        shell: bash
-        env:
-          EVENT_BEFORE: ${{ github.event.before }}
+      - name: Build debug APK
         run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Calculate next version and write release notes
+        id: release_info
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          CURRENT_TAG="$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n 1)"
+          if [[ -z "$CURRENT_TAG" ]]; then
+            echo "::error::No existing vX.Y.Z release tag was found. Add the current release tag before running this workflow."
+            exit 1
+          fi
+
+          VERSION="${CURRENT_TAG#v}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          if [[ -z "${MAJOR:-}" || -z "${MINOR:-}" || -z "${PATCH:-}" ]]; then
+            echo "::error::Could not parse current version: $CURRENT_TAG"
+            exit 1
+          fi
+
+          NEXT_TAG="v${MAJOR}.${MINOR}.$((PATCH + 1))"
+          echo "tag=$NEXT_TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$NEXT_TAG" >> "$GITHUB_OUTPUT"
+
+          APK_SOURCE="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK_SOURCE"
+          mkdir -p release
+          cp "$APK_SOURCE" "release/LUMA-${NEXT_TAG}.apk"
+
           {
-            echo "## Changes in this build"
+            echo "# LUMA ${NEXT_TAG}"
             echo
-            echo "**Commit:** `$GITHUB_SHA`"
+            echo "An automatically generated LUMA Android build."
             echo
-            if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-              PREVIOUS_TAG="$(git describe --tags --abbrev=0 "$GITHUB_REF^" 2>/dev/null || true)"
-              if [[ -n "$PREVIOUS_TAG" ]]; then
-                git log --pretty=format:'- %s (%h)' "$PREVIOUS_TAG..$GITHUB_SHA"
-              else
-                git log -1 --pretty=format:'- %s (%h)' "$GITHUB_SHA"
-              fi
-            elif [[ -n "$EVENT_BEFORE" && "$EVENT_BEFORE" != "0000000000000000000000000000000000000000" ]]; then
-              git log --pretty=format:'- %s (%h)' "$EVENT_BEFORE..$GITHUB_SHA"
-            else
-              git log -1 --pretty=format:'- %s (%h)' "$GITHUB_SHA"
-            fi
+            echo "## What's changed"
             echo
+            git log "$CURRENT_TAG..$GITHUB_SHA" --pretty=format:'%s|||%h' | while IFS='|||' read -r SUBJECT HASH; do
+              [[ -z "$SUBJECT" ]] && continue
+              CLEAN="${SUBJECT#*: }"
+              case "$SUBJECT" in
+                feat:*|feature:*) echo "- **New feature:** $CLEAN (`$HASH`)" ;;
+                fix:*|bugfix:*) echo "- **Bug fix:** $CLEAN (`$HASH`)" ;;
+                perf:*) echo "- **Performance:** $CLEAN (`$HASH`)" ;;
+                ui:*|design:*) echo "- **UI improvement:** $CLEAN (`$HASH`)" ;;
+                docs:*) echo "- **Documentation:** $CLEAN (`$HASH`)" ;;
+                *) echo "- $SUBJECT (`$HASH`)" ;;
+              esac
+            done
             echo
-            echo "---"
-            echo "Built automatically by GitHub Actions."
+            echo "## Build details"
+            echo
+            echo "- **Version:** ${NEXT_TAG}"
+            echo "- **Branch:** ${GITHUB_REF_NAME}"
+            echo "- **Commit:** [${GITHUB_SHA:0:7}](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})"
+            echo "- **APK:** `LUMA-${NEXT_TAG}.apk`"
+            echo
+            echo "This release was built automatically from the source code at the commit linked above."
           } > RELEASE_NOTES.md
 
           cat RELEASE_NOTES.md >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload APK as workflow artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: LUMA-${{ github.run_number }}-debug
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Publish a new GitHub Release for this run
+      - name: Publish versioned GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('build-{0}', github.run_number) }}
+          tag_name: ${{ steps.release_info.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: ${{ github.ref_type == 'tag' && format('LUMA {0}', github.ref_name) || format('LUMA Build #{0}', github.run_number) }}
+          name: LUMA ${{ steps.release_info.outputs.version }}
           body_path: RELEASE_NOTES.md
-          files: app/build/outputs/apk/debug/*.apk
+          files: release/LUMA-${{ steps.release_info.outputs.version }}.apk
           fail_on_unmatched_files: true
