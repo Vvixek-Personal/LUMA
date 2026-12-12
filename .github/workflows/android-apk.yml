@@ -64,7 +64,7 @@ jobs:
             fi
             echo
             echo
-            echo "APK is attached as a workflow artifact. Tag pushes also publish a GitHub Release."
+            echo "APK is attached to the rolling latest GitHub Release; version tags publish versioned releases."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK artifact
@@ -76,10 +76,12 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          name: LUMA ${{ github.ref_name }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
+          target_commitish: main
+          name: ${{ github.ref_type == 'tag' && format('LUMA {0}', github.ref_name) || 'LUMA Latest' }}
           generate_release_notes: true
           files: app/build/outputs/apk/debug/*.apk
           fail_on_unmatched_files: true
