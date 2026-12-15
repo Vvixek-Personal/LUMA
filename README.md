@@ -9,6 +9,11 @@
   <img src="https://img.shields.io/github/issues/Vvixek-Personal/LUMA?style=for-the-badge&logo=github&label=issues" alt="Open issues" />
   <img src="https://img.shields.io/github/last-commit/Vvixek-Personal/LUMA/main?style=for-the-badge&logo=github&label=last%20commit" alt="Last commit" />
   <img src="https://img.shields.io/github/contributors/Vvixek-Personal/LUMA?style=for-the-badge&logo=github&label=contributors" alt="Contributors" />
+
+  <img src="https://img.shields.io/github/repo-size/Vvixek-Personal/LUMA?style=for-the-badge&label=repo%20size" alt="Repository size" />
+  <img src="https://img.shields.io/github/languages/top/Vvixek-Personal/LUMA?style=for-the-badge&label=primary%20language" alt="Primary language" />
+
+  <a href="https://github.com/Vvixek-Personal/LUMA/releases/latest"><img src="https://img.shields.io/github/v/release/Vvixek-Personal/LUMA?style=for-the-badge&label=latest%20release" alt="Latest release" /></a>
 </p>
 <!-- GLOW-LABS-README-HERO:END -->
 
@@ -48,6 +53,8 @@ LUMA is a native Android gallery project made with Kotlin and Jetpack Compose. I
 The project is actively developed. Some tools and integrations are still evolving, so the implementation status described below is intentionally explicit.
 
 ## Download
+
+The latest-release badge above follows GitHub's current release tag. The links below identify the current published build; check the [latest release page](https://github.com/Vvixek-Personal/LUMA/releases/latest) for any newer APK.
 
 <details open>
 <summary><strong>Get the latest build</strong></summary>
@@ -179,18 +186,13 @@ The repository includes a debug keystore configuration for local debug builds. N
 
 No LICENSE file is currently present. All rights remain with the respective copyright holder unless a license is added.
 
-## Connect
+## Maintainer & project links
 
-**Vivek Singh** · **Glow Labs**
+Built by **Vivek Singh** · **Glow Labs**.
 
-- GitHub: [@Vvixek-Personal](https://github.com/Vvixek-Personal)
-- Project: [LUMA](https://github.com/Vvixek-Personal/LUMA)
-- Issues and feedback: [Open an issue](https://github.com/Vvixek-Personal/LUMA/issues)
+- **Repository:** [LUMA](https://github.com/Vvixek-Personal/LUMA)
+- **Issues and feedback:** [Open an issue](https://github.com/Vvixek-Personal/LUMA/issues)
+- **Releases:** [View all releases](https://github.com/Vvixek-Personal/LUMA/releases)
+- **GitHub profile:** [@Vvixek-Personal](https://github.com/Vvixek-Personal)
 
----
-
-<div align="center">
-
-Made with care by **Vivek Singh · Glow Labs**
-
-</div>
+© 2026 Vivek Singh · Glow Labs.
