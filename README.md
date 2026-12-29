@@ -206,3 +206,11 @@ Maintained by **Vivek Singh** · **Glow Labs**.
 
 - **GitHub:** [@Vvixek-Personal](https://github.com/Vvixek-Personal)
 - **Studio:** Glow Labs
+
+---
+
+## Additional gallery and interaction guidance
+
+Keep media browsing consistent across the grid, viewer and contextual actions. Verify that images preserve their intended aspect ratio across square, portrait, landscape and panoramic formats. Test video progress and duration presentation, viewer transitions, contextual menus, empty libraries and large collections.
+
+Use shared theme tokens and reusable components for color, typography, spacing and surfaces. Animations should communicate state changes without blocking touch interactions. Treat the media library as private, explain permission requirements and avoid destructive actions without explicit user intent.
